@@ -156,7 +156,7 @@ Masih terbuka: skor kelangkaan hanya dari harga, nilai sekarang masih manual, te
 - Cek otomatis saat aplikasi dibuka (maksimal tiap 3 jam), notifikasi harian "Kurasi versi X tersedia", dan Pengaturan > Cek pembaruan.
 - Tes unit untuk perbandingan versi dan pembacaan jawaban GitHub (6 tes). Total 15 tes.
 - Versi naik ke 1.1 (versionCode 2). Aplikasi kini memakai izin INTERNET dan REQUEST_INSTALL_PACKAGES.
-- Belum diuji ujung ke ujung karena repo GitHub belum dibuat: alamat repo di `Updater.REPO` sudah `Kakaaaaaaa1/kurasi`.
+- Belum diuji ujung ke ujung karena repo GitHub belum dibuat: alamat repo di `Updater.REPO` sudah diisi.
 
 ## Hak cipta
 
@@ -185,6 +185,7 @@ Masih terbuka: skor kelangkaan hanya dari harga, nilai sekarang masih manual, te
 - Foto di grid Binder dimuat di thread latar dan diperkecil sesuai lebar kartu.
 - Foto yatim (item dihapus atau foto diganti) dibersihkan saat aplikasi dibuka, kalau berkasnya sudah berumur lebih dari sehari.
 - Rilis memakai build release, tidak bisa di-debug lagi. Tanda tangannya sama dengan v1.2, jadi pembaruan tidak menghapus data.
+- Alamat pembaruan diganti ke `geronimoeee/kurasi` karena nama akun GitHub berubah. Alamat lama hanya jalan lewat pengalihan GitHub, yang putus kalau nama lama dipakai orang lain.
 - Tes unit bertambah menjadi 26.
 - Diuji di emulator Android 17 (API 37): pembaruan dari build sebelumnya dengan kode dobel dan foto yatim, lewati PIN, jeda PIN, pratinjau aplikasi terbaru, cadangkan, hapus, tambah, pulihkan, dan pasang APK release di atasnya.
 - Belum diuji: HP asli, Android 12 ke bawah, dan kelancaran scroll dengan banyak foto.

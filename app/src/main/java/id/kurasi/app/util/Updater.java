@@ -29,7 +29,7 @@ public final class Updater {
     private Updater() {}
 
     /** Repositori GitHub publik tempat APK rilis diunggah, format pemilik/nama. */
-    public static final String REPO = "Kakaaaaaaa1/kurasi";
+    public static final String REPO = "geronimoeee/kurasi";
 
     private static final String LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest";
 
