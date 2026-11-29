@@ -11,21 +11,21 @@ import id.kurasi.app.R;
 public final class Fonts {
     private Fonts() {}
 
-    private static Typeface bebas, monoBold, monoMedium;
+    private static Typeface display, bold, semi;
 
-    public static Typeface bebas(Context c) {
-        if (bebas == null) bebas = load(c, R.font.bebas_neue, Typeface.DEFAULT_BOLD);
-        return bebas;
+    public static Typeface display(Context c) {
+        if (display == null) display = load(c, R.font.display, Typeface.DEFAULT_BOLD);
+        return display;
     }
 
-    public static Typeface monoBold(Context c) {
-        if (monoBold == null) monoBold = load(c, R.font.mono_bold, Typeface.MONOSPACE);
-        return monoBold;
+    public static Typeface bold(Context c) {
+        if (bold == null) bold = load(c, R.font.text_bold, Typeface.DEFAULT);
+        return bold;
     }
 
-    public static Typeface monoMedium(Context c) {
-        if (monoMedium == null) monoMedium = load(c, R.font.mono_medium, Typeface.MONOSPACE);
-        return monoMedium;
+    public static Typeface semi(Context c) {
+        if (semi == null) semi = load(c, R.font.text_semi, Typeface.DEFAULT);
+        return semi;
     }
 
     private static Typeface load(Context c, int res, Typeface fallback) {

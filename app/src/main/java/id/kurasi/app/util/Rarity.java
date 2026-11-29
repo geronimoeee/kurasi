@@ -8,7 +8,7 @@ public enum Rarity {
     COMMON("COMMON", Neo.COMMON, 0),
     RARE("RARE", Neo.CYAN, 50),
     EPIC("EPIC", Neo.LAVENDER, 70),
-    LEGENDARY("LEGENDARY", Neo.LIME, 85);
+    LEGENDARY("LEGENDARY", Neo.ACCENT, 85);
 
     public final String label;
     public final int color;

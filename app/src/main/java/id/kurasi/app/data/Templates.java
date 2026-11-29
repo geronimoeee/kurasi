@@ -41,7 +41,7 @@ public final class Templates {
                     {"Artis", Models.T_TEXT, ""},
                     {"Tahun", Models.T_NUMBER, ""},
                     {"Pressing", Models.T_TEXT, ""}}),
-            new Template("KAMERA", "Kamera Analog", Neo.YELLOW, "KAM", new String[][]{
+            new Template("KAMERA", "Kamera Analog", Neo.SKY, "KAM", new String[][]{
                     {"Merek", Models.T_TEXT, ""},
                     {"Tipe film", Models.T_CHOICE, "35mm,120,Digital"},
                     {"Tahun", Models.T_NUMBER, ""}})
@@ -57,7 +57,7 @@ public final class Templates {
         Models.Collection c = new Models.Collection();
         Template t = byKey(key);
         if (t == null) {
-            c.color = Neo.LIME;
+            c.color = Neo.ACCENT;
             c.prefix = "ITM";
             return c;
         }

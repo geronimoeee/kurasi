@@ -10,7 +10,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:fontFamily="sans-serif-medium"
+        android:fontFamily="@font/text_semi"
         android:text="NILAI KOLEKSI"
         android:textColor="#111112"
         android:textSize="10sp"
@@ -29,7 +29,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:fontFamily="sans-serif-medium"
+        android:fontFamily="@font/text_semi"
         android:text="JUTA RP"
         android:textColor="#111112"
         android:textSize="11sp" />
@@ -39,7 +39,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:fontFamily="sans-serif-medium"
+        android:fontFamily="@font/text_semi"
         android:text="0 KARTU"
         android:textColor="#111112"
         android:textSize="11sp" />

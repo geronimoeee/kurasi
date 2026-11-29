@@ -163,3 +163,13 @@ Masih terbuka: skor kelangkaan hanya dari harga, nilai sekarang masih manual, te
 - Berkas `LICENSE`: © 2026 Kaka Anditya Pambayung, semua hak dilindungi (kode boleh dilihat dan dipelajari, menyalin atau membagikan ulang perlu izin tertulis). Bagian "Hak cipta" ditambahkan di README. Pengaturan > Tentang menampilkan "© 2026 KAKA ANDITYA PAMBAYUNG".
 - README tidak lagi menulis "tanpa internet": internet dipakai untuk cek dan unduh pembaruan.
 - Perubahan ini baru ada di repo. APK 1.1 yang sudah dibagikan belum memuat baris hak cipta di Pengaturan. Baris itu ikut di rilis berikutnya (1.2).
+
+## Versi 1.3 (sudah dikerjakan, belum dirilis)
+
+- Balik kartu: ketuk kartu di halaman kartu, kartu berputar dan sisi belakangnya menampilkan QR serta rincian barang.
+- Filter Binder berupa tiga kolom pilihan (Koleksi, Tier, Status) yang daftarnya turun saat diketuk, menggantikan deretan chip. Status: Semua, Dimiliki, Dipinjam, Terjual.
+- Font diganti: judul dan angka memakai Barlow Condensed 700, teks memakai Barlow 600 dan 700 (SIL Open Font License, dari Google Fonts). Percobaan Fredoka dan Nunito dibatalkan karena terasa kekanak-kanakan.
+- Warna dilembutkan: aksen lime menjadi kuning madu (#FFC94D), latar krem (#FBF6EC), warna lain versi pastel. Warna lama yang tersimpan di database atau cadangan dipetakan otomatis (Neo.soften).
+- Gambar statistik yang dibagikan dirancang ulang; posisi teks dihitung dari ukuran huruf sehingga angka tidak lagi menabrak tulisan di bawahnya.
+- Perbaikan ikutan: nama koleksi di Statistik, judul level di Pencapaian, dan tombol di Label QR pada layar kecil.
+- Diuji di emulator khusus (AVD KurasiTest): ketiga filter, balik kartu, layar kecil dengan font 1,3x, mode gelap. Lint 0 error, tes unit lolos.

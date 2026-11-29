@@ -7,10 +7,14 @@ import android.view.View;
 
 import id.kurasi.app.util.Neo;
 
-/** View kartu koleksi. Mode compact dipakai di grid Binder, mode penuh di halaman kartu. */
+/** View kartu koleksi. Mode compact dipakai di grid Binder, mode penuh di halaman kartu (bisa dibalik). */
 public class CardView extends View {
+    private static final String BACK_DESCRIPTION = "Sisi belakang kartu, berisi kode QR dan rincian barang";
+
     private CardRenderer.Data data;
     private boolean compact;
+    private boolean flipped;
+    private boolean animating;
 
     public CardView(Context c) {
         super(c);
@@ -28,8 +32,22 @@ public class CardView extends View {
 
     public void setData(CardRenderer.Data d) {
         this.data = d;
-        setContentDescription(describe(d));
+        setContentDescription(flipped ? BACK_DESCRIPTION : describe(d));
         invalidate();
+    }
+
+    /** Balik kartu dengan animasi putar: separuh putaran, ganti sisi, lalu lanjut. */
+    public void flip() {
+        if (data == null || compact || animating) return;
+        animating = true;
+        setCameraDistance(9000 * getResources().getDisplayMetrics().density);
+        animate().rotationY(90f).setDuration(150).withEndAction(() -> {
+            flipped = !flipped;
+            setContentDescription(flipped ? BACK_DESCRIPTION : describe(data));
+            invalidate();
+            setRotationY(-90f);
+            animate().rotationY(0f).setDuration(170).withEndAction(() -> animating = false).start();
+        }).start();
     }
 
     /** Kartu digambar di Canvas, jadi pembaca layar (TalkBack) perlu deskripsi tertulis. */
@@ -60,6 +78,7 @@ public class CardView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         if (data == null) return;
-        CardRenderer.draw(getContext(), canvas, getWidth(), getHeight(), compact, data);
+        if (flipped) CardRenderer.drawBack(getContext(), canvas, getWidth(), getHeight(), data);
+        else CardRenderer.draw(getContext(), canvas, getWidth(), getHeight(), compact, data);
     }
 }

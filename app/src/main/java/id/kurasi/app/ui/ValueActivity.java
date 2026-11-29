@@ -197,7 +197,7 @@ public class ValueActivity extends BaseActivity {
         for (int i = from; i < vals.size(); i++) {
             View bar = new View(this);
             boolean last = i == vals.size() - 1;
-            bar.setBackground(Neo.flat(this, last ? Neo.LIME : Neo.COMMON, 6));
+            bar.setBackground(Neo.flat(this, last ? Neo.ACCENT : Neo.COMMON, 6));
             int h = Math.max(dp(10), (int) (dp(60) * vals.get(i).value / (float) max));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, h, 1);
             if (i > from) lp.setMarginStart(dp(6));
@@ -336,7 +336,7 @@ public class ValueActivity extends BaseActivity {
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(Neo.flat(this, !set ? Neo.PAPER : days < 0 ? Neo.COMMON : days <= 30 ? Neo.ORANGE : Neo.YELLOW, 18));
+        box.setBackground(Neo.flat(this, !set ? Neo.PAPER : days < 0 ? Neo.COMMON : days <= 30 ? Neo.ORANGE : Neo.SKY, 18));
         box.setPadding(dp(14), dp(12), dp(14), dp(14));
 
         TextView big = new TextView(this, null, 0, R.style.Neo_Display);

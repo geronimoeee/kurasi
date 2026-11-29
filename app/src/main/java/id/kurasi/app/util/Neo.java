@@ -17,7 +17,7 @@ import id.kurasi.app.R;
  * Ada dua jenis warna:
  * - Warna tema (INK, BG, PAPER, MUTED): berubah di mode terang dan gelap. Diisi ulang oleh init()
  *   setiap layar dibuat, dari res/values dan res/values-night.
- * - Warna tetap (LIME, CYAN, ..., ON_FILL, WHITE): sama di kedua mode. Isi kartu berwarna selalu
+ * - Warna tetap (ACCENT, CYAN, ..., ON_FILL, WHITE): sama di kedua mode. Isi kartu berwarna selalu
  *   memakai teks ON_FILL (gelap) supaya terbaca.
  */
 public final class Neo {
@@ -25,28 +25,45 @@ public final class Neo {
 
     // ---- Warna tema (diisi oleh init)
     public static int INK = 0xFF111112;     // teks dan garis di atas latar halaman
-    public static int BG = 0xFFF4F4ED;      // latar halaman
+    public static int BG = 0xFFFBF6EC;      // latar halaman
     public static int PAPER = 0xFFFFFFFF;   // permukaan kartu, input, chip
     public static int MUTED = 0xFF55574D;   // teks sekunder
 
     // ---- Warna tetap
     public static final int ON_FILL = 0xFF111112;      // teks dan garis di atas isi berwarna
     public static final int MUTED_ON_FILL = 0xFF55574D;
-    public static final int LIGHT = 0xFFF4F4ED;
+    public static final int LIGHT = 0xFFFBF6EC;
     public static final int WHITE = 0xFFFFFFFF;
     public static final int BLACK = 0xFF111112;
-    public static final int LIME = 0xFFD2FF00;
-    public static final int CYAN = 0xFF00E5FF;
-    public static final int LAVENDER = 0xFFB69CFF;
-    public static final int ORANGE = 0xFFFF6B00;
-    public static final int PINK = 0xFFFF3D81;
-    public static final int MINT = 0xFF3DDC97;
-    public static final int YELLOW = 0xFFFFD23F;
+    public static final int ACCENT = 0xFFFFC94D;
+    public static final int CYAN = 0xFF8FDCE6;
+    public static final int LAVENDER = 0xFFC3B1F5;
+    public static final int ORANGE = 0xFFFFA06B;
+    public static final int PINK = 0xFFFF93B4;
+    public static final int MINT = 0xFF86D9A8;
+    public static final int SKY = 0xFFAFCBFF;
     public static final int COMMON = 0xFFD9D9CF;
     public static final int HATCH_B = 0xFFECECE2;
 
+    /**
+     * Warna neon versi lama yang masih tersimpan di database atau cadangan dipetakan ke versi lembutnya.
+     * Warna lain dikembalikan apa adanya.
+     */
+    public static int soften(int color) {
+        switch (color) {
+            case 0xFFD2FF00: return ACCENT;
+            case 0xFF00E5FF: return CYAN;
+            case 0xFFB69CFF: return LAVENDER;
+            case 0xFFFF6B00: return ORANGE;
+            case 0xFFFF3D81: return PINK;
+            case 0xFF3DDC97: return MINT;
+            case 0xFFFFD23F: return SKY;
+            default: return color;
+        }
+    }
+
     /** Pilihan warna koleksi. */
-    public static final int[] PALETTE = {LIME, CYAN, LAVENDER, ORANGE, PINK, MINT, YELLOW};
+    public static final int[] PALETTE = {ACCENT, CYAN, LAVENDER, ORANGE, PINK, MINT, SKY};
 
     /** Baca warna tema dari resource sesuai mode terang/gelap saat ini. Panggil dengan context Activity. */
     public static void init(Context c) {

@@ -40,14 +40,20 @@ public class AchievementsActivity extends ScrollScreenActivity {
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(Neo.card(this, Neo.LIME, 22, 5));
+        box.setBackground(Neo.card(this, Neo.ACCENT, 22, 5));
         box.setPadding(dp(16), dp(12), dp(21), dp(19));
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.BOTTOM);
         TextView lv = new TextView(this, null, 0, R.style.Neo_Display);
         lv.setText("KOLEKTOR LV. " + level);
-        lv.setTextSize(44);
-        row.addView(lv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        // satu baris: di layar sempit atau font besar, teks mengecil alih-alih turun ke baris kedua
+        lv.setMaxLines(1); // bukan setSingleLine: itu membuat ukuran otomatis tidak bekerja dan angkanya terpotong
+        lv.setGravity(Gravity.BOTTOM);
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                lv, 18, 34, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        LinearLayout.LayoutParams lvp = new LinearLayout.LayoutParams(0, dp(52), 1);
+        lvp.setMarginEnd(dp(8));
+        row.addView(lv, lvp);
         TextView xpText = new TextView(this, null, 0, R.style.Neo_Mono);
         xpText.setText(left + " / " + need + " XP");
         xpText.setPadding(0, 0, 0, dp(8));
@@ -84,8 +90,8 @@ public class AchievementsActivity extends ScrollScreenActivity {
                 {"10", "ITEM", Neo.CYAN, items, 10},
                 {"50", "ITEM", Neo.LAVENDER, items, 50},
                 {"100", "ITEM", Neo.ORANGE, items, 100},
-                {"1", "LEGENDARY", Neo.LIME, leg, 1},
-                {"5", "LEGENDARY", Neo.YELLOW, leg, 5},
+                {"1", "LEGENDARY", Neo.ACCENT, leg, 1},
+                {"5", "LEGENDARY", Neo.SKY, leg, 5},
                 {"SET", "LENGKAP", Neo.PINK, complete, 1}
         };
         int got = 0;
@@ -115,7 +121,9 @@ public class AchievementsActivity extends ScrollScreenActivity {
             big.setText((String) b[0]);
             big.setTextSize(((String) b[0]).length() > 2 ? 30 : 40);
             TextView small = new TextView(this, null, 0, R.style.Neo_Mono);
-            small.setTextSize(10);
+            small.setTextSize(9);
+            small.setLetterSpacing(0f);
+            small.setPadding(dp(4), 0, dp(4), 0);
             small.setText((String) b[1]);
             cell.addView(big);
             cell.addView(small);

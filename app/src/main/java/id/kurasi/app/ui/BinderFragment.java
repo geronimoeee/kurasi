@@ -33,11 +33,15 @@ public class BinderFragment extends ScreenFragment {
 
     private Repo repo;
     private CardAdapter adapter;
+    private static final String[] STATUS_LABELS = {"Semua", "Dimiliki", "Dipinjam", "Terjual"};
+
     private long filterCollection = 0;
+    private int filterTier = 0;   // 0 = semua, selain itu urutan Rarity + 1
+    private int filterStatus = 0; // indeks STATUS_LABELS
     private String query = "";
     private int sort = Repo.SORT_NEWEST;
 
-    private LinearLayout chips;
+    private Dropdown dropCollection, dropTier, dropStatus;
     private TextView countPill, tierLine;
     private View empty, noResult, dock;
     private EditText etSearch;
@@ -49,7 +53,15 @@ public class BinderFragment extends ScreenFragment {
         repo = Repo.get(ctx());
         SampleData.ensureDefaults(ctx());
 
-        chips = root.findViewById(R.id.chips);
+        LinearLayout filters = root.findViewById(R.id.filters);
+        dropCollection = new Dropdown(ctx(), "Koleksi");
+        dropTier = new Dropdown(ctx(), "Tier");
+        dropStatus = new Dropdown(ctx(), "Status");
+        for (Dropdown d : new Dropdown[]{dropCollection, dropTier, dropStatus}) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            if (filters.getChildCount() > 0) lp.setMarginStart(dp(8));
+            filters.addView(d, lp);
+        }
         countPill = root.findViewById(R.id.countPill);
         tierLine = root.findViewById(R.id.tierLine);
         empty = root.findViewById(R.id.empty);
@@ -123,7 +135,7 @@ public class BinderFragment extends ScreenFragment {
     }
 
     private void refreshAll() {
-        refreshChips();
+        refreshFilters();
         refreshGrid();
         countPill.setText(repo.ownedCount() + " KARTU");
         int[] t = repo.tierCounts();
@@ -131,28 +143,50 @@ public class BinderFragment extends ScreenFragment {
                 + t[Rarity.EPIC.ordinal()] + " EPIC · " + t[Rarity.RARE.ordinal()] + " RARE");
     }
 
-    private void refreshChips() {
+    private void refreshFilters() {
         List<Collection> cols = repo.collections();
-        if (filterCollection != 0) {
-            boolean exists = false;
-            for (Collection c : cols) if (c.id == filterCollection) exists = true;
-            if (!exists) filterCollection = 0;
+        List<String> names = new java.util.ArrayList<>();
+        names.add("Semua");
+        int picked = 0;
+        for (int i = 0; i < cols.size(); i++) {
+            names.add(cols.get(i).name);
+            if (cols.get(i).id == filterCollection) picked = i + 1;
         }
-        chips.removeAllViews();
-        chips.addView(Ui.chip(ctx(), "Semua", filterCollection == 0, v -> {
-            filterCollection = 0;
+        if (picked == 0) filterCollection = 0; // koleksi yang tadinya dipilih sudah dihapus
+        dropCollection.set(names, picked, i -> {
+            filterCollection = i == 0 ? 0 : cols.get(i - 1).id;
             refreshAll();
-        }));
-        for (Collection c : cols) {
-            chips.addView(Ui.chip(ctx(), c.name, filterCollection == c.id, v -> {
-                filterCollection = c.id;
-                refreshAll();
-            }));
+        });
+
+        List<String> tiers = new java.util.ArrayList<>();
+        tiers.add("Semua");
+        for (Rarity r : Rarity.values()) tiers.add(id.kurasi.app.util.Fmt.cap(r.label));
+        dropTier.set(tiers, filterTier, i -> {
+            filterTier = i;
+            refreshAll();
+        });
+
+        dropStatus.set(java.util.Arrays.asList(STATUS_LABELS), filterStatus, i -> {
+            filterStatus = i;
+            refreshAll();
+        });
+    }
+
+    /** Saring tier dan status dari hasil pencarian. */
+    private List<Item> applyFilters(List<Item> items) {
+        List<Item> out = new java.util.ArrayList<>();
+        for (Item it : items) {
+            if (filterTier > 0 && Rarity.of(it.score).ordinal() != filterTier - 1) continue;
+            if (filterStatus == 1 && !"OWNED".equals(it.status)) continue;
+            if (filterStatus == 2 && !it.loaned) continue;
+            if (filterStatus == 3 && !"SOLD".equals(it.status)) continue;
+            out.add(it);
         }
+        return out;
     }
 
     private void refreshGrid() {
-        List<Item> items = repo.items(filterCollection, "NOT_WISHLIST", query, sort);
+        List<Item> items = applyFilters(repo.items(filterCollection, "NOT_WISHLIST", query, sort));
         adapter.submit(items);
         boolean noData = repo.ownedCount() == 0;
         boolean showEmpty = noData && filterCollection == 0 && query.isEmpty();

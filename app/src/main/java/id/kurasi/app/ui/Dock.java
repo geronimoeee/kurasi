@@ -29,8 +29,7 @@ public final class Dock {
             }
 
             @Override
-            public void onPageSelected(int position) {
-                dock.setProgress(position);
+            public void onPageSelected(int position) {                dock.setProgress(position);
             }
         });
 

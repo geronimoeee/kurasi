@@ -70,7 +70,7 @@ public final class Repo {
         Collection col = new Collection();
         col.id = c.getLong(c.getColumnIndexOrThrow("_id"));
         col.name = c.getString(c.getColumnIndexOrThrow("name"));
-        col.color = c.getInt(c.getColumnIndexOrThrow("color"));
+        col.color = id.kurasi.app.util.Neo.soften(c.getInt(c.getColumnIndexOrThrow("color")));
         col.template = c.getString(c.getColumnIndexOrThrow("template"));
         col.prefix = c.getString(c.getColumnIndexOrThrow("prefix"));
         col.position = c.getInt(c.getColumnIndexOrThrow("position"));
@@ -251,7 +251,7 @@ public final class Repo {
         it.soldPrice = c.getLong(c.getColumnIndexOrThrow("sold_price"));
         it.tierOverride = c.getInt(c.getColumnIndexOrThrow("tier_override"));
         it.collectionName = c.getString(c.getColumnIndexOrThrow("cname"));
-        it.collectionColor = c.getInt(c.getColumnIndexOrThrow("ccolor"));
+        it.collectionColor = id.kurasi.app.util.Neo.soften(c.getInt(c.getColumnIndexOrThrow("ccolor")));
         it.loaned = c.getInt(c.getColumnIndexOrThrow("loaned")) > 0;
         return it;
     }
@@ -545,7 +545,7 @@ public final class Repo {
             while (c.moveToNext()) {
                 Stat s = new Stat();
                 s.label = c.getString(0);
-                s.color = c.getInt(1);
+                s.color = id.kurasi.app.util.Neo.soften(c.getInt(1));
                 s.amount = c.getLong(2);
                 s.count = c.getInt(3);
                 out.add(s);

@@ -78,21 +78,15 @@
             android:textColor="@color/muted"
             style="@style/Neo.Mono" />
 
-        <HorizontalScrollView
+        <!-- Filter: tiap kolom membuka daftar pilihan ke bawah -->
+        <LinearLayout
+            android:id="@+id/filters"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginStart="20dp"
             android:layout_marginTop="12dp"
-            android:clipToPadding="false"
-            android:paddingStart="20dp"
-            android:paddingEnd="20dp"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/chips"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
+            android:layout_marginEnd="20dp"
+            android:orientation="horizontal" />
 
         <!-- Pencarian dan urutan -->
         <LinearLayout

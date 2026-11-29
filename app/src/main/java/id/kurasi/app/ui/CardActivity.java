@@ -48,6 +48,7 @@ public class CardActivity extends BaseActivity {
         findViewById(R.id.btnBack).setOnClickListener(v -> finish());
         findViewById(R.id.btnEdit).setOnClickListener(v ->
                 startActivity(new Intent(this, ItemFormActivity.class).putExtra("id", itemId)));
+        card.setOnClickListener(v -> card.flip());
         findViewById(R.id.btnShare).setOnClickListener(v -> shareCard());
         findViewById(R.id.btnLabel).setOnClickListener(v ->
                 startActivity(new Intent().setClassName(this, "id.kurasi.app.ui.LabelActivity").putExtra("id", itemId)));

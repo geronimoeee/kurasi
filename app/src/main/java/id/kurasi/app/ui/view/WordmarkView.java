@@ -26,12 +26,12 @@ public class WordmarkView extends View {
     }
 
     private void init() {
-        fill.setColor(Neo.LIME);
+        fill.setColor(Neo.ACCENT);
         stroke.setColor(Neo.INK);
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeJoin(Paint.Join.ROUND);
-        fill.setTypeface(Fonts.bebas(getContext()));
-        stroke.setTypeface(Fonts.bebas(getContext()));
+        fill.setTypeface(Fonts.display(getContext()));
+        stroke.setTypeface(Fonts.display(getContext()));
     }
 
     public void setText(String t) {

@@ -18,6 +18,7 @@ import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.Fonts;
 import id.kurasi.app.util.ImageStore;
 import id.kurasi.app.util.Neo;
+import id.kurasi.app.util.QrUtil;
 import id.kurasi.app.util.Rarity;
 
 /**
@@ -37,6 +38,10 @@ public final class CardRenderer {
         public Bitmap photo;
         /** Tiga kotak statistik: {label, nilai}. */
         public String[][] stats = new String[3][2];
+        /** Baris rincian untuk sisi belakang: {label, nilai}. */
+        public final java.util.List<String[]> details = new java.util.ArrayList<>();
+        /** QR sisi belakang, dibuat saat pertama kali digambar. */
+        Bitmap qr;
 
         public static Data from(Context c, Models.Item it, Models.Collection col) {
             Data d = new Data();
@@ -63,6 +68,22 @@ public final class CardRenderer {
             d.stats[0] = new String[]{l1, v1};
             d.stats[1] = new String[]{"KONDISI", it.condition};
             d.stats[2] = new String[]{"HARGA", Fmt.jt(it.price).toUpperCase(Locale.ROOT)};
+            if (col != null) {
+                for (Models.FieldDef f : col.fields) {
+                    String v = it.values.get(f.id);
+                    if (v == null || v.trim().isEmpty()) continue;
+                    if (Models.T_DATE.equals(f.type)) {
+                        try {
+                            v = Fmt.date(Long.parseLong(v));
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                    d.details.add(new String[]{f.name, v});
+                }
+            }
+            d.details.add(new String[]{"Kondisi", Fmt.cap(it.condition)});
+            d.details.add(new String[]{"Harga beli", Fmt.rp(it.price)});
+            if (it.acquiredAt > 0) d.details.add(new String[]{"Tanggal beli", Fmt.date(it.acquiredAt)});
             return d;
         }
     }
@@ -73,7 +94,7 @@ public final class CardRenderer {
 
     private static TextPaint text(Context c, int kind, float size, int color) {
         TextPaint p = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        p.setTypeface(kind == 0 ? Fonts.bebas(c) : kind == 1 ? Fonts.monoBold(c) : Fonts.monoMedium(c));
+        p.setTypeface(kind == 0 ? Fonts.display(c) : kind == 1 ? Fonts.bold(c) : Fonts.semi(c));
         p.setTextSize(size);
         p.setColor(color);
         if (kind != 0) p.setLetterSpacing(0.03f);
@@ -190,6 +211,84 @@ public final class CardRenderer {
                 cv.drawText(v, l + 10 * f, top + statH - 9 * f, val);
             }
         }
+    }
+
+    /** Sisi belakang kartu: kode QR dan rincian barang. Ukurannya sama dengan sisi depan. */
+    public static void drawBack(Context ctx, Canvas cv, float w, float h, Data d) {
+        float f = w / 300f;
+        float s = 6 * f, stroke = 3f * f, radius = 24 * f, pad = 14 * f;
+        float fw = w - s, fh = h - s;
+
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        line.setStyle(Paint.Style.STROKE);
+        line.setColor(Neo.INK);
+
+        fill.setColor(Neo.INK);
+        cv.drawRoundRect(new RectF(s, s, w, h), radius, radius, fill);
+        fill.setColor(d.tier.color);
+        RectF body = new RectF(stroke / 2, stroke / 2, fw - stroke / 2, fh - stroke / 2);
+        cv.drawRoundRect(body, radius, radius, fill);
+        line.setStrokeWidth(stroke);
+        cv.drawRoundRect(body, radius, radius, line);
+
+        // header: kode kiri, tier kanan (sama dengan sisi depan)
+        float hs = 11 * f;
+        TextPaint head = text(ctx, 1, hs, Neo.ON_FILL);
+        float pillH = hs * 2.1f;
+        float cy = pad + pillH / 2;
+        cv.drawText(d.code, pad, cy + hs * 0.36f, head);
+        TextPaint pillText = text(ctx, 1, hs, Neo.LIGHT);
+        float pw = pillText.measureText(d.tier.label) + hs * 1.6f;
+        fill.setColor(Neo.ON_FILL);
+        cv.drawRoundRect(new RectF(fw - pad - pw, pad, fw - pad, pad + pillH), pillH, pillH, fill);
+        cv.drawText(d.tier.label, fw - pad - pw + hs * 0.8f, cy + hs * 0.36f, pillText);
+
+        // QR hitam di atas putih
+        float qrSide = 150 * f;
+        float qrTop = pad + pillH + 10 * f;
+        RectF qrBox = new RectF(fw / 2 - qrSide / 2, qrTop, fw / 2 + qrSide / 2, qrTop + qrSide);
+        line.setColor(Neo.ON_FILL);
+        line.setStrokeWidth(2.5f * f);
+        fill.setColor(Neo.WHITE);
+        cv.drawRoundRect(qrBox, 14 * f, 14 * f, fill);
+        cv.drawRoundRect(qrBox, 14 * f, 14 * f, line);
+        if (d.qr == null) d.qr = QrUtil.bitmap(QrUtil.payload(d.code), 480);
+        float in = 10 * f;
+        cv.drawBitmap(d.qr, null,
+                new RectF(qrBox.left + in, qrBox.top + in, qrBox.right - in, qrBox.bottom - in), new Paint());
+
+        // nama satu baris
+        TextPaint name = text(ctx, 0, 24 * f, Neo.ON_FILL);
+        String n = TextUtils.ellipsize(d.name, name, fw - 2 * pad, TextUtils.TruncateAt.END).toString();
+        float nameBase = qrBox.bottom + 6 * f - name.getFontMetrics().ascent;
+        cv.drawText(n, fw / 2 - name.measureText(n) / 2, nameBase, name);
+
+        // rincian dalam panel putih
+        float panelTop = nameBase + name.getFontMetrics().descent + 6 * f;
+        float panelBottom = fh - pad - 16 * f;
+        RectF panel = new RectF(pad, panelTop, fw - pad, panelBottom);
+        cv.drawRoundRect(panel, 14 * f, 14 * f, fill);
+        cv.drawRoundRect(panel, 14 * f, 14 * f, line);
+        float rowH = 21 * f;
+        int rows = Math.min(d.details.size(), Math.max(0, (int) ((panel.height() - 8 * f) / rowH)));
+        float y = panel.top + (panel.height() - rows * rowH) / 2;
+        float inner = panel.width() - 24 * f;
+        for (int i = 0; i < rows; i++) {
+            String[] row = d.details.get(i);
+            TextPaint lab = text(ctx, 2, 10.5f * f, Neo.MUTED_ON_FILL);
+            TextPaint val = text(ctx, 1, 11.5f * f, Neo.ON_FILL);
+            String l = TextUtils.ellipsize(row[0], lab, inner * 0.42f, TextUtils.TruncateAt.END).toString();
+            String v = TextUtils.ellipsize(row[1], val, inner * 0.55f, TextUtils.TruncateAt.END).toString();
+            float base = y + rowH * 0.68f;
+            cv.drawText(l, panel.left + 12 * f, base, lab);
+            cv.drawText(v, panel.right - 12 * f - val.measureText(v), base, val);
+            y += rowH;
+        }
+
+        TextPaint hint = text(ctx, 1, 9 * f, Neo.ON_FILL);
+        String ht = "KETUK UNTUK MEMBALIK";
+        cv.drawText(ht, fw / 2 - hint.measureText(ht) / 2, fh - pad + 2 * f, hint);
     }
 
     private static void drawPhoto(Context ctx, Canvas cv, RectF r, float radius, float stroke, float f, Bitmap photo) {

@@ -9,7 +9,7 @@
         android:id="@+id/scanner"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        app:zxing_possible_result_points="@color/lime"
+        app:zxing_possible_result_points="@color/accent"
         app:zxing_viewfinder_laser="@color/pink"
         app:zxing_viewfinder_mask="#B3111112" />
 

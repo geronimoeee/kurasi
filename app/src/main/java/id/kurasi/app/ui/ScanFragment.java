@@ -61,7 +61,7 @@ public class ScanFragment extends ScreenFragment {
                 on[0] = !on[0];
                 if (on[0]) scanner.setTorchOn();
                 else scanner.setTorchOff();
-                torch.setBackground(on[0] ? Neo.card(ctx(), Neo.LIME, 99, 3) : Neo.card(ctx(), Neo.PAPER, 99, 3));
+                torch.setBackground(on[0] ? Neo.card(ctx(), Neo.ACCENT, 99, 3) : Neo.card(ctx(), Neo.PAPER, 99, 3));
                 torch.setImageTintList(android.content.res.ColorStateList.valueOf(on[0] ? Neo.ON_FILL : Neo.INK));
                 torch.setContentDescription(on[0] ? "Matikan senter" : "Nyalakan senter");
             });

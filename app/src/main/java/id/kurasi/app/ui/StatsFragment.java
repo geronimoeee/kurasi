@@ -77,7 +77,7 @@ public class StatsFragment extends ScreenFragment {
         // total
         LinearLayout total = new LinearLayout(ctx());
         total.setOrientation(LinearLayout.VERTICAL);
-        total.setBackground(Neo.card(ctx(), Neo.LIME, 22, 5));
+        total.setBackground(Neo.card(ctx(), Neo.ACCENT, 22, 5));
         total.setPadding(dp(16), dp(12), dp(21), dp(19));
         TextView l = new TextView(ctx(), null, 0, R.style.Neo_Mono);
         l.setText("TOTAL PENGELUARAN");
@@ -226,7 +226,9 @@ public class StatsFragment extends ScreenFragment {
             name.setTextSize(18);
             name.setSingleLine(true);
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            row.addView(name, new LinearLayout.LayoutParams(dp(104), ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(dp(140), ViewGroup.LayoutParams.WRAP_CONTENT);
+            nl.setMarginEnd(dp(8));
+            row.addView(name, nl);
             int pct = (int) Math.max(4, s.amount * 100 / max);
             LinearLayout track = new LinearLayout(ctx());
             View bar = new View(ctx());
@@ -271,7 +273,7 @@ public class StatsFragment extends ScreenFragment {
             col.addView(val);
             View bar = new View(ctx());
             boolean last = i == m.length - 1;
-            bar.setBackground(Neo.flat(ctx(), last ? Neo.LIME : Neo.PAPER, 6));
+            bar.setBackground(Neo.flat(ctx(), last ? Neo.ACCENT : Neo.PAPER, 6));
             int h = Math.max(dp(8), (int) (dp(90) * m[i] / (float) max));
             LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h);
             bl.topMargin = dp(3);
@@ -291,7 +293,7 @@ public class StatsFragment extends ScreenFragment {
     private void buildCounters() {
         int[] tiers = repo.tierCounts();
         LinearLayout row = new LinearLayout(ctx());
-        row.addView(counter(String.valueOf(tiers[Rarity.LEGENDARY.ordinal()]), "LEGENDARY", Neo.LIME));
+        row.addView(counter(String.valueOf(tiers[Rarity.LEGENDARY.ordinal()]), "LEGENDARY", Neo.ACCENT));
         row.addView(counter(String.valueOf(tiers[Rarity.EPIC.ordinal()]), "EPIC", Neo.LAVENDER));
         row.addView(counter(String.valueOf(tiers[Rarity.RARE.ordinal()]), "RARE", Neo.CYAN));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

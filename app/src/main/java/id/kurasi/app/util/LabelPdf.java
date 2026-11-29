@@ -84,13 +84,13 @@ public final class LabelPdf {
         float tx = x + pad + qr + pad;
         float tw = x + w - pad - tx;
         TextPaint code = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        code.setTypeface(Fonts.bebas(c));
+        code.setTypeface(Fonts.display(c));
         code.setColor(Neo.ON_FILL);
         code.setTextSize(h * 0.3f);
         cv.drawText(it.code, tx, y + pad + h * 0.26f, code);
         float yy = y + pad + h * 0.26f;
         TextPaint small = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        small.setTypeface(Fonts.monoBold(c));
+        small.setTypeface(Fonts.bold(c));
         small.setColor(Neo.ON_FILL);
         small.setTextSize(Math.max(5.5f, h * 0.1f));
         if (showName) {

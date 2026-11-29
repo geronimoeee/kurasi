@@ -116,7 +116,7 @@ public class OnboardingActivity extends BaseActivity {
         for (int i = 0; i < PAGES; i++) {
             final int target = i;
             View d = new View(this);
-            d.setBackground(Neo.flat(this, i == p ? Neo.LIME : Neo.PAPER, 8));
+            d.setBackground(Neo.flat(this, i == p ? Neo.ACCENT : Neo.PAPER, 8));
             d.setContentDescription("Halaman " + (i + 1));
             d.setOnClickListener(v -> goTo(target));
             LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(i == p ? 30 : 16), dp(16));
@@ -275,7 +275,7 @@ public class OnboardingActivity extends BaseActivity {
         TextView code = new TextView(this, null, 0, R.style.Neo_Display);
         code.setText("SNK-014");
         code.setTextSize(24);
-        code.setBackground(Neo.flat(this, Neo.LIME, 10));
+        code.setBackground(Neo.flat(this, Neo.ACCENT, 10));
         code.setTextColor(Neo.ON_FILL);
         code.setPadding(dp(8), dp(1), dp(8), 0);
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(
@@ -297,7 +297,7 @@ public class OnboardingActivity extends BaseActivity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackground(Neo.card(this, Neo.PAPER, 18, 5));
         box.setPadding(dp(16), dp(16), dp(21), dp(21));
-        int[] colors = {Neo.LIME, Neo.CYAN, Neo.LAVENDER, Neo.MINT};
+        int[] colors = {Neo.ACCENT, Neo.CYAN, Neo.LAVENDER, Neo.MINT};
         String[] names = {"SNEAKERS", "KAMERA", "VINYL", "BUKU"};
         int[] widths = {200, 130, 100, 50};
         for (int i = 0; i < colors.length; i++) {
