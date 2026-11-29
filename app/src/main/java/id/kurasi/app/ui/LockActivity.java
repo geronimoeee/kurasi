@@ -22,6 +22,7 @@ public class LockActivity extends BaseActivity {
     private final StringBuilder entry = new StringBuilder();
     private LinearLayout dots;
     private TextView hint;
+    private boolean waiting;
 
     @Override
     protected boolean requiresLock() {
@@ -102,7 +103,39 @@ public class LockActivity extends BaseActivity {
         }
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        showWait();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        hint.removeCallbacks(tick);
+    }
+
+    private final Runnable tick = this::showWait;
+
+    /** Tampilkan hitung mundur selama PIN belum boleh dicoba lagi. Mengembalikan true selama masih menunggu. */
+    private boolean showWait() {
+        hint.removeCallbacks(tick);
+        long wait = Prefs.pinWaitMs(this);
+        if (wait > 0) {
+            waiting = true;
+            hint.setText("TUNGGU " + (wait + 999) / 1000 + " DETIK LAGI");
+            hint.postDelayed(tick, 500);
+            return true;
+        }
+        if (waiting) {
+            waiting = false;
+            hint.setText("MASUKKAN PIN");
+        }
+        return false;
+    }
+
     private void press(String k) {
+        if (showWait()) return;
         if ("⌫".equals(k)) {
             if (entry.length() > 0) entry.deleteCharAt(entry.length() - 1);
         } else if (entry.length() < 4) {
@@ -113,9 +146,11 @@ public class LockActivity extends BaseActivity {
             if (Prefs.checkPin(this, entry.toString())) {
                 unlock();
             } else {
+                Prefs.pinFailed(this);
                 entry.setLength(0);
                 hint.setText("PIN SALAH, COBA LAGI");
                 drawDots();
+                showWait();
             }
         }
     }
@@ -132,14 +167,8 @@ public class LockActivity extends BaseActivity {
     }
 
     private void unlock() {
-        Lock.unlocked = true;
-        Lock.showing = false;
+        Prefs.pinSucceeded(this);
+        Lock.markUnlocked();
         finish();
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        Lock.showing = false;
     }
 }

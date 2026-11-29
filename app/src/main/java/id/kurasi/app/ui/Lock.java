@@ -2,6 +2,9 @@ package id.kurasi.app.ui;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.os.Build;
+import android.os.SystemClock;
+import android.view.WindowManager;
 
 import id.kurasi.app.util.Prefs;
 
@@ -13,8 +16,7 @@ import id.kurasi.app.util.Prefs;
 public final class Lock {
     private Lock() {}
 
-    public static boolean unlocked;
-    static boolean showing;
+    private static boolean unlocked;
     private static int started;     // jumlah layar (selain layar kunci) yang sedang terlihat
     private static long leftAt;
     private static final long GRACE_MS = 30_000;
@@ -22,18 +24,40 @@ public final class Lock {
     /** Dipanggil di onStart setiap layar. */
     public static void onStart(Activity a) {
         started++;
-        // Jika sudah ada layar lain yang terlihat, aplikasi masih di depan: tidak perlu cek.
-        if (started > 1 || !Prefs.hasPin(a) || showing) return;
-        if (!unlocked || System.currentTimeMillis() - leftAt > GRACE_MS) {
-            unlocked = false;
-            showing = true;
-            a.startActivity(new Intent(a, LockActivity.class));
+        if (!Prefs.hasPin(a)) return;
+        // layar pertama yang muncul setelah aplikasi lama ditinggal harus dikunci lagi
+        if (started == 1 && SystemClock.elapsedRealtime() - leftAt > GRACE_MS) unlocked = false;
+        // Selama belum dibuka, layar apa pun yang muncul ditutup layar kunci, termasuk layar yang dibuka dari
+        // notifikasi atau widget saat layar kunci sudah tampil. Layar kunci yang sudah ada dibawa ke depan.
+        if (!unlocked) {
+            a.startActivity(new Intent(a, LockActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
         }
     }
 
     /** Dipanggil di onStop setiap layar. */
     public static void onStop() {
         started = Math.max(0, started - 1);
-        if (started == 0) leftAt = System.currentTimeMillis();
+        if (started == 0) leftAt = SystemClock.elapsedRealtime();
+    }
+
+    /** PIN atau sidik jari diterima. Waktu tenggang dihitung dari sekarang, bukan dari saat layar kunci muncul. */
+    static void markUnlocked() {
+        unlocked = true;
+        leftAt = SystemClock.elapsedRealtime();
+    }
+
+    /**
+     * Selama PIN terpasang, isi aplikasi tidak ditampilkan di daftar aplikasi terbaru. Android 13 ke atas cukup
+     * menyembunyikan pratinjaunya, versi lama hanya bisa lewat FLAG_SECURE yang juga memblokir tangkapan layar.
+     */
+    static void protectPreview(Activity a) {
+        boolean hide = Prefs.hasPin(a);
+        if (Build.VERSION.SDK_INT >= 33) {
+            a.setRecentsScreenshotEnabled(!hide);
+        } else if (hide) {
+            a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        } else {
+            a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
     }
 }

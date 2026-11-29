@@ -11,10 +11,10 @@ Aplikasi mengecek rilis terbaru di GitHub, menawarkan pembaruan, mengunduh APK-n
 ## Cara menerbitkan versi baru (di komputer)
 1. Naikkan `versionCode` dan `versionName` di `app/build.gradle`, commit.
 2. Jalankan `powershell -ExecutionPolicy Bypass -File tools\release.ps1 -Notes "apa yang berubah"`.
-   Skrip membangun APK, menjalankan tes, membuat tag, mendorong ke GitHub, dan membuat rilis dengan APK terlampir.
+   Skrip membangun APK release, menjalankan tes, membuat tag, mendorong ke GitHub, dan membuat rilis dengan APK terlampir.
 
 ## Hal penting
-- **Tanda tangan harus sama.** Android hanya mau menimpa aplikasi dengan APK bertanda tangan sama. APK ini ditandatangani kunci debug di `%USERPROFILE%\.android\debug.keystore`. Cadangkan berkas itu. Kalau hilang atau build dilakukan di komputer lain dengan kunci berbeda, pembaruan akan ditolak dan aplikasi harus dihapus dulu sebelum dipasang ulang (data ikut hilang, jadi cadangkan lewat Pengaturan sebelumnya).
+- **Tanda tangan harus sama.** Android hanya mau menimpa aplikasi dengan APK bertanda tangan sama. APK rilis adalah build release (tidak bisa di-debug), tetapi sengaja tetap ditandatangani kunci debug di `%USERPROFILE%\.android\debug.keystore`. Cadangkan berkas itu. Kalau hilang atau build dilakukan di komputer lain dengan kunci berbeda, pembaruan akan ditolak dan aplikasi harus dihapus dulu sebelum dipasang ulang (data ikut hilang, jadi cadangkan lewat Pengaturan sebelumnya).
 - **Versi harus naik.** `versionCode` yang lebih kecil ditolak Android, dan `versionName` harus lebih besar supaya aplikasi menganggapnya pembaruan.
 - **Repo harus publik** karena aplikasi mengunduh tanpa login.
 - **Izin internet.** Sebelum fitur ini aplikasi sepenuhnya offline. Sekarang aplikasi memakai internet hanya untuk dua hal: cek rilis di api.github.com dan unduh APK dari GitHub.

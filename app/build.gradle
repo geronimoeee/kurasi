@@ -16,6 +16,9 @@ android {
 
     buildTypes {
         release {
+            // Kunci debug dipakai dengan sengaja: rilis sebelumnya ditandatangani kunci ini, jadi HP yang sudah
+            // memasang bisa memperbarui tanpa hapus data. Bedanya, build release tidak bisa di-debug.
+            signingConfig signingConfigs.debug
             minifyEnabled false
         }
     }

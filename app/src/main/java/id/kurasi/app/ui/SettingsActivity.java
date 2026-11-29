@@ -109,6 +109,7 @@ public class SettingsActivity extends ScrollScreenActivity {
             content.addView(action("Hapus PIN", "Nonaktifkan kunci aplikasi.", () -> {
                 Prefs.setPin(this, "");
                 Prefs.setUseBiometric(this, false);
+                Lock.protectPreview(this);
                 rebuild();
             }), wrapTop(10));
         }
@@ -214,7 +215,8 @@ public class SettingsActivity extends ScrollScreenActivity {
                 return;
             }
             Prefs.setPin(this, p);
-            Lock.unlocked = true;
+            Lock.markUnlocked();
+            Lock.protectPreview(this);
             s.dismiss();
             toast("PIN dipasang");
             rebuild();

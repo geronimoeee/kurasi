@@ -25,12 +25,12 @@ if (git tag -l $tag) { throw "Tag $tag sudah ada. Naikkan versionName dulu." }
 $env:JAVA_HOME = $(if ($env:JAVA_HOME) { $env:JAVA_HOME } else { "C:\Program Files\Android\Android Studio\jbr" })
 $env:ANDROID_HOME = $(if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "$env:LOCALAPPDATA\Android\Sdk" })
 
-.\gradlew.bat testDebugUnitTest assembleDebug --no-daemon
+.\gradlew.bat testDebugUnitTest assembleRelease --no-daemon
 if ($LASTEXITCODE -ne 0) { throw "Build atau tes gagal, rilis dibatalkan." }
 
 New-Item -ItemType Directory -Force dist | Out-Null
 $apk = "dist\Kurasi-$tag.apk"
-Copy-Item app\build\outputs\apk\debug\app-debug.apk $apk -Force
+Copy-Item app\build\outputs\apk\release\app-release.apk $apk -Force
 
 git tag $tag
 git push origin HEAD

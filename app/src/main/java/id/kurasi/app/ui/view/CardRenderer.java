@@ -36,6 +36,8 @@ public final class CardRenderer {
         public Rarity tier = Rarity.COMMON;
         public int score;
         public Bitmap photo;
+        /** True selama foto masih dibaca di thread latar, supaya tidak sempat digambar sebagai "tanpa foto". */
+        public boolean photoLoading;
         /** Tiga kotak statistik: {label, nilai}. */
         public String[][] stats = new String[3][2];
         /** Baris rincian untuk sisi belakang: {label, nilai}. */
@@ -44,13 +46,19 @@ public final class CardRenderer {
         Bitmap qr;
 
         public static Data from(Context c, Models.Item it, Models.Collection col) {
+            Data d = withoutPhoto(it, col);
+            d.photo = ImageStore.load(it.photo, 700);
+            return d;
+        }
+
+        /** Seperti from(...) tanpa membaca berkas foto, untuk daftar yang memuat fotonya belakangan. */
+        public static Data withoutPhoto(Models.Item it, Models.Collection col) {
             Data d = new Data();
             d.code = it.code.isEmpty() ? "NEW" : it.code;
             d.name = it.name.isEmpty() ? "NAMA ITEM" : it.name;
             d.tier = Rarity.of(it.score);
             d.score = it.score;
             d.priceText = Fmt.rpJt(it.price).toUpperCase(Locale.ROOT) + " · " + it.condition;
-            d.photo = ImageStore.load(it.photo, 700);
 
             String l1 = "STATUS";
             String v1 = Models.S_WISHLIST.equals(it.status) ? "WISHLIST"
@@ -169,7 +177,7 @@ public final class CardRenderer {
         float photoTop = pad + pillH + gap;
         float photoBottom = fh - pad - lowerH - gap;
         RectF photo = new RectF(pad, photoTop, fw - pad, Math.max(photoTop + 20 * f, photoBottom));
-        drawPhoto(ctx, cv, photo, (compact ? 12 : 16) * f, (compact ? 2 : 2.5f) * f, f, d.photo);
+        drawPhoto(ctx, cv, photo, (compact ? 12 : 16) * f, (compact ? 2 : 2.5f) * f, f, d.photo, d.photoLoading);
 
         // skor (hanya kartu penuh)
         if (!compact) drawScore(ctx, cv, photo, f, d.score);
@@ -291,7 +299,8 @@ public final class CardRenderer {
         cv.drawText(ht, fw / 2 - hint.measureText(ht) / 2, fh - pad + 2 * f, hint);
     }
 
-    private static void drawPhoto(Context ctx, Canvas cv, RectF r, float radius, float stroke, float f, Bitmap photo) {
+    private static void drawPhoto(Context ctx, Canvas cv, RectF r, float radius, float stroke, float f, Bitmap photo,
+                                  boolean loading) {
         Path clip = new Path();
         clip.addRoundRect(r, radius, radius, Path.Direction.CW);
         cv.save();
@@ -306,7 +315,7 @@ public final class CardRenderer {
             RectF dst = new RectF(r.centerX() - dw / 2, r.centerY() - dh / 2, r.centerX() + dw / 2, r.centerY() + dh / 2);
             Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
             cv.drawBitmap(photo, null, dst, bp);
-        } else {
+        } else if (!loading) {
             p.setColor(Neo.HATCH_B);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(6 * f);

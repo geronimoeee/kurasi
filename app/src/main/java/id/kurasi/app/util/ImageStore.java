@@ -5,6 +5,8 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.LruCache;
 
 import androidx.exifinterface.media.ExifInterface;
@@ -15,6 +17,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /** Menyimpan foto item di penyimpanan aplikasi (diperkecil) dan memuatnya dengan cache. */
 public final class ImageStore {
@@ -91,29 +97,60 @@ public final class ImageStore {
         }
     }
 
-    /** Muat gambar dengan sisi terpanjang sekitar [maxSide] piksel. Hasil di-cache. Bisa null. */
+    /** Muat gambar dengan sisi terpanjang paling besar [maxSide] piksel. Hasil di-cache. Bisa null. */
     public static Bitmap load(String path, int maxSide) {
-        if (path == null || path.isEmpty()) return null;
-        String key = path + "@" + maxSide;
-        Bitmap hit = CACHE.get(key);
-        if (hit != null) return hit;
+        Bitmap hit = cached(path, maxSide);
+        if (hit != null || path == null || path.isEmpty()) return hit;
         Bitmap b = decode(path, maxSide);
-        if (b != null) CACHE.put(key, b);
+        if (b != null) CACHE.put(path + "@" + maxSide, b);
         return b;
+    }
+
+    /** Gambar yang sudah ada di cache, tanpa membaca berkas. Bisa null. */
+    public static Bitmap cached(String path, int maxSide) {
+        return path == null || path.isEmpty() ? null : CACHE.get(path + "@" + maxSide);
+    }
+
+    // Foto untuk daftar dibaca di thread latar supaya scroll tidak tersendat.
+    private static final ExecutorService THUMBS = Executors.newFixedThreadPool(2);
+
+    /**
+     * Seperti load(...), tetapi di thread latar dan hasilnya (bisa null) diserahkan di thread utama.
+     * Kalau [wanted] sudah false saat gilirannya tiba (barisnya sudah tergulir lewat), foto tidak dibaca.
+     */
+    public static void loadAsync(String path, int maxSide, BooleanSupplier wanted, Consumer<Bitmap> done) {
+        Handler main = new Handler(Looper.getMainLooper());
+        THUMBS.execute(() -> {
+            if (!wanted.getAsBoolean()) return;
+            Bitmap b = load(path, maxSide);
+            main.post(() -> done.accept(b));
+        });
     }
 
     /** Hapus berkas foto yang tidak dipakai lagi oleh item mana pun (misalnya sisa data sebelum dipulihkan). */
     public static void cleanup(Context c, java.util.Collection<String> keepPaths) {
+        deleteUnused(photosDir(c), keepPaths, 0, System.currentTimeMillis());
+        CACHE.evictAll();
+    }
+
+    /**
+     * Hapus foto yatim: sisa item yang dihapus atau foto yang diganti. Hanya berkas berumur lebih dari [minAgeMs],
+     * supaya foto yang baru diambil tetapi itemnya belum disimpan tidak ikut terhapus.
+     */
+    public static void removeOrphans(Context c, java.util.Collection<String> keepPaths, long minAgeMs) {
+        deleteUnused(photosDir(c), keepPaths, minAgeMs, System.currentTimeMillis());
+    }
+
+    static void deleteUnused(File dir, java.util.Collection<String> keepPaths, long minAgeMs, long now) {
         java.util.Set<String> keep = new java.util.HashSet<>();
         for (String p : keepPaths) keep.add(new File(p).getName());
-        File[] files = photosDir(c).listFiles();
-        if (files != null) {
-            for (File f : files) {
-                //noinspection ResultOfMethodCallIgnored
-                if (!keep.contains(f.getName())) f.delete();
-            }
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (keep.contains(f.getName()) || (minAgeMs > 0 && now - f.lastModified() < minAgeMs)) continue;
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
         }
-        CACHE.evictAll();
     }
 
     public static void evict(String path) {
@@ -130,6 +167,19 @@ public final class ImageStore {
         while (longest / (sample * 2) >= maxSide) sample *= 2;
         o = new BitmapFactory.Options();
         o.inSampleSize = sample;
-        return BitmapFactory.decodeFile(path, o);
+        Bitmap b = BitmapFactory.decodeFile(path, o);
+        if (b == null) return null;
+        // inSampleSize hanya bisa membagi dua, sisanya diperkecil di sini supaya memori tidak boros
+        int[] size = fit(b.getWidth(), b.getHeight(), maxSide);
+        return size[0] == b.getWidth() && size[1] == b.getHeight() ? b
+                : Bitmap.createScaledBitmap(b, size[0], size[1], true);
+    }
+
+    /** Ukuran baru dengan sisi terpanjang paling besar [maxSide], perbandingan tetap. Tidak pernah memperbesar. */
+    static int[] fit(int width, int height, int maxSide) {
+        int longest = Math.max(width, height);
+        if (longest <= maxSide) return new int[]{width, height};
+        return new int[]{Math.max(1, Math.round(width * (float) maxSide / longest)),
+                Math.max(1, Math.round(height * (float) maxSide / longest))};
     }
 }

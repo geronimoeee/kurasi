@@ -132,7 +132,7 @@ public final class SampleData {
         return true;
     }
 
-    /** Hapus semua data (koleksi, item, set). Foto di penyimpanan dibiarkan. */
+    /** Hapus semua data (koleksi, item, set). Berkas fotonya dibersihkan saat aplikasi dibuka berikutnya. */
     public static void clearAll(Context c) {
         Repo repo = Repo.get(c);
         for (Collection col : repo.collections()) repo.deleteCollection(col.id);

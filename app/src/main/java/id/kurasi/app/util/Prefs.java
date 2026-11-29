@@ -2,6 +2,7 @@ package id.kurasi.app.util;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 
 import java.security.MessageDigest;
 
@@ -63,10 +64,34 @@ public final class Prefs {
 
     public static void setPin(Context c, String pin) {
         sp(c).edit().putString("pin", pin == null || pin.isEmpty() ? "" : hash(pin)).apply();
+        pinSucceeded(c);
     }
 
     public static boolean checkPin(Context c, String pin) {
         return hash(pin).equals(sp(c).getString("pin", ""));
+    }
+
+    /** Sisa jeda (milidetik) sebelum PIN boleh dicoba lagi, 0 kalau boleh sekarang. */
+    public static long pinWaitMs(Context c) {
+        long wait = sp(c).getLong("pin_wait", 0);
+        long start = sp(c).getLong("pin_wait_start", 0);
+        long now = SystemClock.elapsedRealtime();
+        // HP dinyalakan ulang: hitung jeda dari sekarang
+        if (wait > 0 && now < start) sp(c).edit().putLong("pin_wait_start", now).commit();
+        return PinGuard.remaining(wait, start, now);
+    }
+
+    /** Catat satu PIN salah. Disimpan seketika supaya menutup paksa aplikasi tidak menghapus hitungannya. */
+    public static void pinFailed(Context c) {
+        int fails = sp(c).getInt("pin_fails", 0) + 1;
+        sp(c).edit().putInt("pin_fails", fails)
+                .putLong("pin_wait", PinGuard.waitAfter(fails))
+                .putLong("pin_wait_start", SystemClock.elapsedRealtime())
+                .commit();
+    }
+
+    public static void pinSucceeded(Context c) {
+        sp(c).edit().remove("pin_fails").remove("pin_wait").remove("pin_wait_start").apply();
     }
 
     public static boolean useBiometric(Context c) {

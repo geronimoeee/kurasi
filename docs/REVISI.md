@@ -173,3 +173,18 @@ Masih terbuka: skor kelangkaan hanya dari harga, nilai sekarang masih manual, te
 - Gambar statistik yang dibagikan dirancang ulang; posisi teks dihitung dari ukuran huruf sehingga angka tidak lagi menabrak tulisan di bawahnya.
 - Perbaikan ikutan: nama koleksi di Statistik, judul level di Pencapaian, dan tombol di Label QR pada layar kecil.
 - Diuji di emulator khusus (AVD KurasiTest): ketiga filter, balik kartu, layar kecil dengan font 1,3x, mode gelap. Lint 0 error, tes unit lolos.
+
+## Perbaikan bug dan keamanan untuk 1.3 (29 Nov, sudah dikerjakan, belum dirilis)
+
+- Kode item tidak dipakai ulang. Dulu, menghapus item bernomor terakhir lalu menambah item baru membuat kode yang sama, sehingga label QR lama membuka barang lain. Nomor terakhir tiap awalan sekarang dicatat di tabel `code_counters` (database versi 3) dan ikut dicadangkan. "Hapus semua data" tidak menurunkan nomornya.
+- Kode dobel antar koleksi berawalan sama tidak terjadi lagi. Kode yang terlanjur dobel dibereskan saat pembaruan dan saat pemulihan cadangan: item paling lama mempertahankan kodenya, yang lain mendapat nomor baru. Label QR item yang kodenya berubah perlu dicetak ulang.
+- Layar PIN bisa dilewati: membuka aplikasi dari notifikasi atau widget saat layar kunci tampil langsung menampilkan isi. Sudah ditutup.
+- PIN diminta ulang kalau pengguna butuh lebih dari 30 detik di layar kunci. Sudah diperbaiki.
+- Salah PIN 5 kali memberi jeda 30 detik, berlipat dua tiap 5 kali berikutnya sampai 15 menit. Jeda bertahan walau aplikasi ditutup paksa atau jam HP diubah.
+- Selama PIN terpasang, pratinjau di daftar aplikasi terbaru disembunyikan (Android 13 ke atas). Android 12 ke bawah memakai FLAG_SECURE, jadi tangkapan layar ikut diblokir.
+- Foto di grid Binder dimuat di thread latar dan diperkecil sesuai lebar kartu.
+- Foto yatim (item dihapus atau foto diganti) dibersihkan saat aplikasi dibuka, kalau berkasnya sudah berumur lebih dari sehari.
+- Rilis memakai build release, tidak bisa di-debug lagi. Tanda tangannya sama dengan v1.2, jadi pembaruan tidak menghapus data.
+- Tes unit bertambah menjadi 26.
+- Diuji di emulator Android 17 (API 37): pembaruan dari build sebelumnya dengan kode dobel dan foto yatim, lewati PIN, jeda PIN, pratinjau aplikasi terbaru, cadangkan, hapus, tambah, pulihkan, dan pasang APK release di atasnya.
+- Belum diuji: HP asli, Android 12 ke bawah, dan kelancaran scroll dengan banyak foto.

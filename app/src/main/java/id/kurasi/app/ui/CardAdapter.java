@@ -12,6 +12,7 @@ import java.util.List;
 import id.kurasi.app.data.Models.Item;
 import id.kurasi.app.ui.view.CardRenderer;
 import id.kurasi.app.ui.view.CardView;
+import id.kurasi.app.util.ImageStore;
 
 /** Grid kartu mini di Binder. */
 public class CardAdapter extends RecyclerView.Adapter<CardAdapter.VH> {
@@ -46,7 +47,21 @@ public class CardAdapter extends RecyclerView.Adapter<CardAdapter.VH> {
     @Override
     public void onBindViewHolder(@NonNull VH h, int position) {
         Item it = items.get(position);
-        h.view.setData(CardRenderer.Data.from(h.view.getContext(), it, null));
+        CardRenderer.Data d = CardRenderer.Data.withoutPhoto(it, null);
+        h.wanted = d;
+        // kartu di grid hanya selebar setengah layar, jadi fotonya cukup dimuat sebesar itu
+        int side = h.view.getResources().getDisplayMetrics().widthPixels / 2;
+        d.photo = ImageStore.cached(it.photo, side);
+        d.photoLoading = d.photo == null && !it.photo.isEmpty();
+        h.view.setData(d);
+        if (d.photoLoading) {
+            ImageStore.loadAsync(it.photo, side, () -> h.wanted == d, bitmap -> {
+                if (h.wanted != d) return; // baris ini sudah dipakai kartu lain
+                d.photo = bitmap;
+                d.photoLoading = false;
+                h.view.invalidate();
+            });
+        }
         h.view.setOnClickListener(v -> click.onClick(it));
     }
 
@@ -57,6 +72,8 @@ public class CardAdapter extends RecyclerView.Adapter<CardAdapter.VH> {
 
     static class VH extends RecyclerView.ViewHolder {
         final CardView view;
+        /** Data kartu yang sedang ditampilkan, dibaca juga oleh thread pemuat foto. */
+        volatile CardRenderer.Data wanted;
 
         VH(CardView v) {
             super(v);

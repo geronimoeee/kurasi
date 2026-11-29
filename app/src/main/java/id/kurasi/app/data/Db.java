@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 /** Skema SQLite Kurasi. Semua relasi memakai ON DELETE CASCADE. */
 public class Db extends SQLiteOpenHelper {
     private static final String NAME = "kurasi.db";
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
 
     public Db(Context context) {
         super(context, NAME, null, VERSION);
@@ -83,6 +83,8 @@ public class Db extends SQLiteOpenHelper {
                 + "loaned_at INTEGER NOT NULL,"
                 + "due_at INTEGER NOT NULL,"
                 + "returned_at INTEGER NOT NULL DEFAULT 0)");
+
+        CodeBook.createTable(db);
     }
 
     @Override
@@ -92,6 +94,11 @@ public class Db extends SQLiteOpenHelper {
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE items ADD COLUMN sold_price INTEGER NOT NULL DEFAULT 0");
             db.execSQL("ALTER TABLE items ADD COLUMN tier_override INTEGER NOT NULL DEFAULT -1");
+        }
+        // Versi 3: nomor kode dicatat supaya tidak dipakai ulang, dan kode yang terlanjur dobel dibereskan.
+        if (oldVersion < 3) {
+            CodeBook.createTable(db);
+            CodeBook.repair(db);
         }
     }
 }

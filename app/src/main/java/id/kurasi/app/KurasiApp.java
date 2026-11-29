@@ -4,7 +4,9 @@ import android.app.Application;
 
 import androidx.appcompat.app.AppCompatDelegate;
 
+import id.kurasi.app.data.Repo;
 import id.kurasi.app.notify.ReminderWorker;
+import id.kurasi.app.util.ImageStore;
 import id.kurasi.app.util.Prefs;
 
 public class KurasiApp extends Application {
@@ -13,6 +15,18 @@ public class KurasiApp extends Application {
         super.onCreate();
         applyTheme(Prefs.themeMode(this));
         ReminderWorker.schedule(this);
+        removeOrphanPhotos();
+    }
+
+    /** Buang berkas foto yang sudah tidak dipakai item mana pun dan berumur lebih dari sehari. */
+    private void removeOrphanPhotos() {
+        new Thread(() -> {
+            try {
+                ImageStore.removeOrphans(this, Repo.get(this).photoPaths(), 24L * 3600 * 1000);
+            } catch (RuntimeException ignored) {
+                // daftar foto gagal dibaca: jangan hapus apa pun, coba lagi saat aplikasi dibuka berikutnya
+            }
+        }).start();
     }
 
     /** mode: 0 ikuti sistem, 1 terang, 2 gelap. Layar yang terbuka dibuat ulang otomatis. */

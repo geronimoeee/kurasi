@@ -27,10 +27,10 @@ backend. Internet hanya dipakai untuk mengecek dan mengunduh pembaruan dari GitH
 ## Teknologi
 
 - Java 17, XML View (tanpa Compose), Material 3 sebagai dasar, gaya neobrutalism dibuat sendiri (drawable XML + Canvas)
-- SQLite (`SQLiteOpenHelper`), 7 tabel dengan relasi `ON DELETE CASCADE`
+- SQLite (`SQLiteOpenHelper`), 8 tabel dengan relasi `ON DELETE CASCADE`
 - ZXing (`core` untuk membuat QR, `zxing-android-embedded` untuk memindai)
 - WorkManager untuk pengingat harian, BiometricPrompt untuk kunci
-- Font Bebas Neue dan JetBrains Mono (lisensi OFL), disertakan di `res/font`
+- Font Barlow Condensed dan Barlow (lisensi OFL), disertakan di `res/font`
 
 ## Struktur
 
@@ -56,6 +56,7 @@ item_values(item_id, field_id, value)        -- nilai field dinamis tiap item
 value_history(_id, item_id, value, at)
 loans(_id, item_id, borrower, loaned_at, due_at, returned_at)
 sets(_id, name, target_count)
+code_counters(prefix, last)                  -- nomor kode terakhir tiap awalan
 ```
 
 ## Cara build
@@ -66,12 +67,14 @@ Butuh Android Studio (atau JDK 17+ dan Android SDK 36).
 ./gradlew assembleDebug
 ```
 
-APK ada di `app/build/outputs/apk/debug/app-debug.apk`. Pertama kali dibuka, aplikasi membuat empat koleksi bawaan.
+APK ada di `app/build/outputs/apk/debug/app-debug.apk`. Rilis untuk dibagikan dibuat dengan `tools/release.ps1`
+(build release, lihat `docs/PEMBARUAN.md`). Pertama kali dibuka, aplikasi membuat empat koleksi bawaan.
 Untuk mencoba semua fitur, buka Menu, Pengaturan, lalu Muat data contoh.
 
 ## Catatan rancangan
 
-- Kode item (`SNK-014`) dibuat otomatis dari awalan koleksi. Isi QR berformat `kurasi:SNK-014`.
+- Kode item (`SNK-014`) dibuat otomatis dari awalan koleksi. Nomornya hanya naik: kode item yang dihapus tidak dipakai
+  lagi, dan koleksi berawalan sama berbagi urutan nomor. Isi QR berformat `kurasi:SNK-014`.
 - Skor tier dihitung ulang setiap item disimpan atau nilainya diperbarui.
 
 

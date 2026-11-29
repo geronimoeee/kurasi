@@ -59,6 +59,12 @@ public abstract class BaseActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        Lock.protectPreview(this);
+    }
+
+    @Override
     protected void onStop() {
         super.onStop();
         if (requiresLock()) Lock.onStop();

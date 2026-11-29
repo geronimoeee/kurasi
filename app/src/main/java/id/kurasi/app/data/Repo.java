@@ -223,7 +223,7 @@ public final class Repo {
     }
 
     public Item itemByCode(String code) {
-        try (Cursor c = r().rawQuery("SELECT _id FROM items WHERE code=?", new String[]{code})) {
+        try (Cursor c = r().rawQuery("SELECT _id FROM items WHERE code=? ORDER BY _id", new String[]{code})) {
             return c.moveToFirst() ? item(c.getLong(0)) : null;
         }
     }
@@ -286,7 +286,7 @@ public final class Repo {
             v.put("tier_override", it.tierOverride);
 
             if (it.id == 0) {
-                it.code = nextCode(it.collectionId);
+                it.code = CodeBook.next(d, prefixOfCollection(it.collectionId));
                 it.createdAt = System.currentTimeMillis();
                 v.put("code", it.code);
                 v.put("created_at", it.createdAt);
@@ -328,23 +328,9 @@ public final class Repo {
         w().delete("items", "_id=?", new String[]{"" + id});
     }
 
-    private String nextCode(long collectionId) {
+    private String prefixOfCollection(long collectionId) {
         Collection col = collection(collectionId);
-        String prefix = col == null ? "ITM" : col.prefix;
-        int max = 0;
-        try (Cursor c = r().rawQuery("SELECT code FROM items WHERE collection_id=?", new String[]{"" + collectionId})) {
-            while (c.moveToNext()) {
-                String code = c.getString(0);
-                int dash = code.lastIndexOf('-');
-                if (dash >= 0) {
-                    try {
-                        max = Math.max(max, Integer.parseInt(code.substring(dash + 1)));
-                    } catch (NumberFormatException ignored) {
-                    }
-                }
-            }
-        }
-        return String.format(java.util.Locale.ROOT, "%s-%03d", prefix, max + 1);
+        return col == null ? "ITM" : col.prefix;
     }
 
     // =========================================================== PEMINJAMAN
@@ -648,6 +634,12 @@ public final class Repo {
             }
             root.put(t, arr);
         }
+        // nomor kode yang pernah dipakai ikut dicadangkan, supaya di HP lain pun tidak dipakai ulang
+        org.json.JSONObject counters = new org.json.JSONObject();
+        try (Cursor c = r().rawQuery("SELECT prefix, last FROM " + CodeBook.TABLE, null)) {
+            while (c.moveToNext()) counters.put(c.getString(0), c.getInt(1));
+        }
+        root.put(CodeBook.TABLE, counters);
         return root;
     }
 
@@ -698,6 +690,16 @@ public final class Repo {
                     d.insertOrThrow(t, null, v);
                 }
             }
+            // catatan nomor tidak dihapus, hanya dinaikkan: label QR yang sudah dicetak di HP ini tetap aman
+            org.json.JSONObject counters = root.optJSONObject(CodeBook.TABLE);
+            if (counters != null) {
+                java.util.Iterator<String> prefixes = counters.keys();
+                while (prefixes.hasNext()) {
+                    String prefix = prefixes.next();
+                    CodeBook.remember(d, prefix, counters.getInt(prefix));
+                }
+            }
+            CodeBook.repair(d);
             d.setTransactionSuccessful();
         } finally {
             d.endTransaction();
