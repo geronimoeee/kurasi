@@ -50,6 +50,14 @@ public class CardView extends View {
         }).start();
     }
 
+    /** Kembali ke sisi depan tanpa animasi, untuk tampilan yang dipakai ulang oleh kartu lain. */
+    public void showFront() {
+        animate().cancel();
+        animating = false;
+        flipped = false;
+        setRotationY(0f);
+    }
+
     /** Kartu digambar di Canvas, jadi pembaca layar (TalkBack) perlu deskripsi tertulis. */
     private static String describe(CardRenderer.Data d) {
         if (d == null) return null;

@@ -434,6 +434,7 @@ public class BinderFragment extends ScreenFragment {
         NeoSheet s = new NeoSheet(ctx(), "Menu");
         int loans = repo.activeLoans().size();
         boolean checking = AuditActivity.current(ctx()) != null;
+        menuBanner(s);
         menuRow(s,
                 menuTile(s, "Peminjaman", loans > 0 ? loans + " dipinjam" : "Semua di rak",
                         R.drawable.ic_swap, Neo.CYAN, LoansActivity.class),
@@ -449,6 +450,41 @@ public class BinderFragment extends ScreenFragment {
                 menuTile(s, "Pengaturan", "PIN dan cadangan", R.drawable.ic_tune, Neo.COMMON,
                         SettingsActivity.class));
         s.show();
+    }
+
+    /** Pintu ke layar Pajang: satu kotak gelap selebar menu. */
+    private void menuBanner(NeoSheet s) {
+        LinearLayout box = new LinearLayout(ctx());
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setBackgroundResource(R.drawable.bg_stage);
+        box.setPadding(dp(16), dp(12), dp(10), dp(12));
+        box.setClickable(true);
+        box.setFocusable(true);
+        box.setOnClickListener(v -> {
+            s.dismiss();
+            startActivity(new Intent(ctx(), ShowcaseActivity.class));
+        });
+        LinearLayout texts = new LinearLayout(ctx());
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView name = new TextView(ctx(), null, 0, R.style.Neo_Display);
+        name.setText("PAJANG KOLEKSI");
+        name.setTextSize(22);
+        name.setTextColor(Neo.STAGE_TEXT);
+        texts.addView(name);
+        TextView info = new TextView(ctx(), null, 0, R.style.Neo_Label);
+        info.setText("Kartumu layar penuh, bisa diputar otomatis");
+        info.setTextColor(Neo.STAGE_MUTED);
+        texts.addView(info);
+        box.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        ImageView mark = new ImageView(ctx());
+        mark.setImageResource(R.drawable.ic_launcher_foreground);
+        mark.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        box.addView(mark, new LinearLayout.LayoutParams(dp(62), dp(50)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(12);
+        s.body().addView(box, lp);
     }
 
     private void menuRow(NeoSheet s, View left, View right) {

@@ -1,8 +1,6 @@
 package id.kurasi.app.ui;
 
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -10,10 +8,6 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.core.content.FileProvider;
-
-import java.io.File;
-import java.io.FileOutputStream;
 import java.util.List;
 
 import id.kurasi.app.R;
@@ -236,26 +230,8 @@ public class CardActivity extends BaseActivity {
         startActivity(Intent.createChooser(send, "Kirim pengingat"));
     }
 
-    /** Ekspor kartu sebagai gambar PNG lalu buka menu bagikan. */
     private void shareCard() {
-        try {
-            Bitmap bmp = CardRenderer.toBitmap(this, CardRenderer.Data.from(this, item, col), 1000);
-            File dir = new File(getCacheDir(), "share");
-            //noinspection ResultOfMethodCallIgnored
-            dir.mkdirs();
-            File f = new File(dir, "kartu_" + item.code + ".png");
-            try (FileOutputStream out = new FileOutputStream(f)) {
-                bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
-            }
-            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".files", f);
-            Intent send = new Intent(Intent.ACTION_SEND)
-                    .setType("image/png")
-                    .putExtra(Intent.EXTRA_STREAM, uri)
-                    .putExtra(Intent.EXTRA_TEXT, item.name + " · " + item.code + " · skor " + item.score)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(Intent.createChooser(send, "Bagikan kartu"));
-        } catch (Exception e) {
-            toast("Gagal membagikan kartu");
-        }
+        CardShare.share(this, CardRenderer.Data.from(this, item, col),
+                item.name + " · " + item.code + " · skor " + item.score);
     }
 }

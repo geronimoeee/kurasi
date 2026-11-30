@@ -35,6 +35,7 @@ import id.kurasi.app.util.CsvExport;
 import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.Neo;
 import id.kurasi.app.util.Prefs;
+import id.kurasi.app.util.ReportPdf;
 import id.kurasi.app.widget.KurasiWidget;
 
 /** Pengaturan: pengingat, kunci PIN, ekspor/cadangan data, dan data contoh. */
@@ -122,7 +123,10 @@ public class SettingsActivity extends ScrollScreenActivity {
 
         // ---- Data
         content.addView(Ui.label(this, "Data"));
-        content.addView(action("Ekspor ke CSV", "Buka di Excel atau Google Sheets.", this::exportCsv));
+        content.addView(action("Laporan koleksi (PDF)",
+                "Daftar barang yang dimiliki beserta foto, nilai, dan garansi. Cocok untuk arsip atau bukti kepemilikan.",
+                this::reportSheet));
+        content.addView(action("Ekspor ke CSV", "Buka di Excel atau Google Sheets.", this::exportCsv), wrapTop(10));
         long backupAt = Prefs.lastBackup(this);
         content.addView(action("Cadangkan data (ZIP)", "Simpan seluruh koleksi beserta fotonya. Bisa dipulihkan di HP lain. "
                         + (backupAt > 0 ? "Cadangan terakhir " + Fmt.date(backupAt) + "." : "Belum pernah dicadangkan."),
@@ -305,6 +309,36 @@ public class SettingsActivity extends ScrollScreenActivity {
         } catch (Exception e) {
             toast("Gagal mengekspor");
         }
+    }
+
+    private void reportSheet() {
+        // pilihan yang disorot mengikuti tombol mata
+        boolean hidden = Prefs.hideValue(this);
+        new NeoSheet(this, "Laporan PDF")
+                .addButton("Dengan nilai rupiah", hidden ? 1 : 0, () -> exportReport(true))
+                .addButton("Tanpa nilai rupiah", hidden ? 0 : 1, () -> exportReport(false))
+                .show();
+    }
+
+    /** Dibuat di thread latar karena memuat semua foto. */
+    private void exportReport(boolean withMoney) {
+        toast("Menyiapkan laporan…");
+        new Thread(() -> {
+            try {
+                File dir = new File(getCacheDir(), "share");
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                File f = new File(dir, "kurasi_laporan.pdf");
+                try (FileOutputStream out = new FileOutputStream(f)) {
+                    ReportPdf.write(this, out, withMoney);
+                }
+                runOnUiThread(() -> {
+                    if (!isFinishing()) share(f, "application/pdf", "Laporan koleksi");
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> toast("Gagal membuat laporan"));
+            }
+        }).start();
     }
 
     /** Cadangan ZIP (data + foto). Disalin di thread latar karena foto bisa banyak. */

@@ -47,6 +47,14 @@ public final class CardRenderer {
         /** QR sisi belakang, dibuat saat pertama kali digambar. */
         Bitmap qr;
 
+        /** Samarkan semua angka rupiah di kartu, mengikuti tombol mata. */
+        public void hideMoney() {
+            String hidden = "••••";
+            priceText = hidden;
+            stats[2] = new String[]{"HARGA", hidden};
+            for (String[] row : details) if ("Harga beli".equals(row[0])) row[1] = hidden;
+        }
+
         public static Data from(Context c, Models.Item it, Models.Collection col) {
             Data d = withoutPhoto(it, col);
             d.photo = ImageStore.load(it.photo, 700);
