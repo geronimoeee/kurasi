@@ -37,12 +37,20 @@ public final class Backup {
 
     /** Tulis cadangan ke folder cache/share dan kembalikan berkasnya. Jalankan di thread latar. */
     public static File write(Context c) throws IOException, JSONException {
-        Repo repo = Repo.get(c);
         File dir = new File(c.getCacheDir(), "share");
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
         File out = new File(dir, "kurasi_cadangan.zip");
-        try (ZipOutputStream z = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(out)))) {
+        try (OutputStream file = new FileOutputStream(out)) {
+            writeTo(c, file);
+        }
+        return out;
+    }
+
+    /** Tulis cadangan ke [out]. Jalankan di thread latar. */
+    static void writeTo(Context c, OutputStream out) throws IOException, JSONException {
+        Repo repo = Repo.get(c);
+        try (ZipOutputStream z = new ZipOutputStream(new BufferedOutputStream(out))) {
             // data.json harus pertama supaya saat memulihkan, datanya sudah terbaca sebelum foto
             z.putNextEntry(new ZipEntry(DATA));
             z.write(repo.dump().toString().getBytes(StandardCharsets.UTF_8));
@@ -59,7 +67,6 @@ public final class Backup {
                 z.closeEntry();
             }
         }
-        return out;
     }
 
     /**

@@ -91,6 +91,13 @@ public final class Notifier {
                 new Intent(c, SettingsActivity.class));
     }
 
+    /** Cadangan otomatis tidak bisa ditulis. Mengetuknya membuka Pengaturan untuk memilih ulang folder. */
+    public static boolean autoBackupFailed(Context c) {
+        return send(c, 60_001, "Cadangan otomatis gagal",
+                "Folder cadangan tidak bisa ditulis. Pilih ulang foldernya lewat Pengaturan.",
+                new Intent(c, SettingsActivity.class));
+    }
+
     public static void wishlistHit(Context c, Item it) {
         post(c, (int) (10_000 + it.id), "Harga turun: " + it.name,
                 "Sekarang " + Fmt.rp(it.price) + ", sudah di bawah target " + Fmt.rp(it.targetPrice) + ".", it.id);

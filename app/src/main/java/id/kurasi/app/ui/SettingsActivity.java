@@ -30,6 +30,7 @@ import id.kurasi.app.data.Repo;
 import id.kurasi.app.data.SampleData;
 import id.kurasi.app.notify.BackupSharedReceiver;
 import id.kurasi.app.notify.ReminderWorker;
+import id.kurasi.app.util.AutoBackup;
 import id.kurasi.app.util.Backup;
 import id.kurasi.app.util.CsvExport;
 import id.kurasi.app.util.Fmt;
@@ -40,6 +41,8 @@ import id.kurasi.app.widget.KurasiWidget;
 
 /** Pengaturan: pengingat, kunci PIN, ekspor/cadangan data, dan data contoh. */
 public class SettingsActivity extends ScrollScreenActivity {
+    private static final int FOLDER_ACCESS =
+            Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
 
     private final ActivityResultLauncher<String> askNotif = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), granted -> {
@@ -50,6 +53,11 @@ public class SettingsActivity extends ScrollScreenActivity {
     private final ActivityResultLauncher<String[]> openBackup = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(), uri -> {
                 if (uri != null) confirmRestore(uri);
+            });
+
+    private final ActivityResultLauncher<Uri> pickBackupFolder = registerForActivityResult(
+            new ActivityResultContracts.OpenDocumentTree(), uri -> {
+                if (uri != null) useBackupFolder(uri);
             });
 
     @Override
@@ -131,6 +139,9 @@ public class SettingsActivity extends ScrollScreenActivity {
         content.addView(action("Cadangkan data (ZIP)", "Simpan seluruh koleksi beserta fotonya. Bisa dipulihkan di HP lain. "
                         + (backupAt > 0 ? "Cadangan terakhir " + Fmt.date(backupAt) + "." : "Belum pernah dicadangkan."),
                 this::exportBackup), wrapTop(10));
+        boolean auto = !Prefs.autoBackupFolder(this).isEmpty();
+        content.addView(toggle("Cadangan otomatis mingguan", autoBackupStatus(), auto,
+                on -> autoBackupSheet(auto)), wrapTop(10));
         content.addView(action("Pulihkan dari cadangan", "Pilih berkas cadangan (.zip atau .json lama). Mengganti semua data yang ada sekarang.",
                 () -> openBackup.launch(new String[]{"application/zip", "application/json", "text/plain", "*/*"})), wrapTop(10));
         content.addView(action("Muat data contoh", "Isi binder dengan contoh untuk mencoba semua fitur.", () -> {
@@ -357,6 +368,93 @@ public class SettingsActivity extends ScrollScreenActivity {
             } catch (Exception e) {
                 runOnUiThread(() -> toast("Gagal membuat cadangan"));
             }
+        }).start();
+    }
+
+    // ---------------------------------------------------------- CADANGAN OTOMATIS
+
+    private String autoBackupStatus() {
+        if (Prefs.autoBackupFolder(this).isEmpty()) {
+            return "Simpan cadangan ZIP ke folder pilihanmu seminggu sekali, tanpa perlu diingat.";
+        }
+        String name = Prefs.autoBackupFolderName(this);
+        String where = name.isEmpty() ? "folder pilihan" : "folder " + name;
+        long done = Prefs.autoBackupAt(this), failed = Prefs.autoBackupFailedAt(this);
+        if (failed > 0) {
+            return "Gagal menulis ke " + where + " pada " + Fmt.date(failed) + ". Ketuk untuk memilih ulang.";
+        }
+        return "Ke " + where + ". " + (done > 0 ? "Terakhir " + Fmt.date(done) + "."
+                : "Cadangan pertama dibuat setelah ada item.");
+    }
+
+    private void autoBackupSheet(boolean on) {
+        NeoSheet s = new NeoSheet(this, "Cadangan otomatis");
+        TextView info = new TextView(this, null, 0, R.style.Neo_Body);
+        info.setText("Pilih atau buat folder, misalnya Documents/Kurasi. Yang disimpan " + AutoBackup.KEEP
+                + " cadangan terbaru. Berkasnya tidak dikunci PIN, jadi bisa dibuka siapa pun yang bisa membuka folder itu.");
+        info.setTextSize(14);
+        s.body().addView(info);
+        if (on) {
+            s.addButton("Cadangkan sekarang", 0, () -> runAutoBackup())
+                    .addButton("Ganti folder", 1, this::chooseBackupFolder)
+                    .addButton("Matikan", 2, this::stopAutoBackup);
+        } else {
+            s.addButton("Pilih folder", 0, this::chooseBackupFolder)
+                    .addButton("Batal", 1, null);
+        }
+        s.show();
+    }
+
+    private void chooseBackupFolder() {
+        try {
+            pickBackupFolder.launch(null);
+        } catch (android.content.ActivityNotFoundException e) {
+            toast("HP ini tidak punya pemilih folder");
+        }
+    }
+
+    private void useBackupFolder(Uri uri) {
+        String old = Prefs.autoBackupFolder(this);
+        try {
+            getContentResolver().takePersistableUriPermission(uri, FOLDER_ACCESS);
+        } catch (SecurityException e) {
+            toast("Folder itu tidak bisa dipakai. Pilih folder lain.");
+            return;
+        }
+        if (!old.equals(uri.toString())) releaseFolder(old);
+        Prefs.setAutoBackupFolder(this, uri.toString(), AutoBackup.folderName(this, uri));
+        rebuild();
+        runAutoBackup();
+    }
+
+    private void stopAutoBackup() {
+        releaseFolder(Prefs.autoBackupFolder(this));
+        Prefs.setAutoBackupFolder(this, "", "");
+        toast("Cadangan otomatis dimatikan. Berkas yang sudah ada tidak dihapus.");
+        rebuild();
+    }
+
+    private void releaseFolder(String folder) {
+        if (folder.isEmpty()) return;
+        try {
+            getContentResolver().releasePersistableUriPermission(Uri.parse(folder), FOLDER_ACCESS);
+        } catch (SecurityException ignored) {
+            // izinnya sudah dicabut sistem
+        }
+    }
+
+    private void runAutoBackup() {
+        toast("Menyiapkan cadangan…");
+        android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            AutoBackup.Outcome outcome = AutoBackup.run(app);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                rebuild();
+                toast(outcome == AutoBackup.Outcome.SAVED ? "Cadangan tersimpan"
+                        : outcome == AutoBackup.Outcome.EMPTY ? "Belum ada item untuk dicadangkan"
+                        : "Gagal menulis ke folder itu");
+            });
         }).start();
     }
 

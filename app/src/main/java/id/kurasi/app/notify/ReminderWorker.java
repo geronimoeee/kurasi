@@ -20,6 +20,7 @@ import id.kurasi.app.data.Models;
 import id.kurasi.app.data.Models.Item;
 import id.kurasi.app.data.Models.Loan;
 import id.kurasi.app.data.Repo;
+import id.kurasi.app.util.AutoBackup;
 import id.kurasi.app.util.BackupReminder;
 import id.kurasi.app.util.Prefs;
 import id.kurasi.app.util.Updater;
@@ -54,6 +55,12 @@ public class ReminderWorker extends Worker {
         Context c = getApplicationContext();
         Repo.get(c).refreshScores();
         KurasiWidget.refresh(c);
+        // cadangan otomatis tetap jalan walau notifikasi dimatikan
+        if (AutoBackup.runIfDue(c) == AutoBackup.Outcome.FAILED) {
+            // satu pemberitahuan per rentetan gagal, dikunci ke keberhasilan terakhir
+            String key = "auto_failed_" + Prefs.autoBackupAt(c);
+            if (!Prefs.wasNotified(c, key) && Notifier.autoBackupFailed(c)) Prefs.markNotified(c, key);
+        }
         if (!Prefs.notificationsOn(c)) return Result.success();
         Repo repo = Repo.get(c);
         long now = System.currentTimeMillis();

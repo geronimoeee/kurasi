@@ -47,7 +47,8 @@ public final class Attention {
         }
         for (Item it : items) {
             if (Models.S_WISHLIST.equals(it.status) && it.targetPrice > 0 && it.price > 0 && it.price <= it.targetPrice) {
-                out.add(new Note("Harga sudah di bawah target", it.name + ", sekarang " + Fmt.rp(it.price), it.id));
+                String price = Prefs.hideValue(c) ? "Rp ••••" : Fmt.rp(it.price);
+                out.add(new Note("Harga sudah di bawah target", it.name + ", sekarang " + price, it.id));
             }
         }
         if (BackupReminder.isDue(now, Prefs.lastBackup(c), 0, repo.firstItemAt())) {

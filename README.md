@@ -2,7 +2,8 @@
 
 Aplikasi Android untuk mengoleksi apa saja. Setiap item otomatis menjadi **kartu koleksi** dengan tier kelangkaan
 (Common, Rare, Epic, Legendary), punya **label QR** untuk ditempel di barang aslinya, dan bisa **dipinjamkan** lewat
-scan QR. Dilengkapi statistik pengeluaran, wishlist dengan target harga, pencapaian, serta catatan nilai, nota, dan garansi.
+scan QR. Dilengkapi daftar peminjaman, cek koleksi dengan scan, statistik pengeluaran, wishlist dengan target harga,
+pencapaian, serta catatan nilai, nota, dan garansi.
 
 Dibuat sebagai proyek akhir mata kuliah Mobile Programming. Native Android, Java + XML, database SQLite, tanpa
 backend. Internet hanya dipakai untuk mengecek dan mengunduh pembaruan dari GitHub Releases (lihat `docs/PEMBARUAN.md`).
@@ -14,15 +15,22 @@ backend. Internet hanya dipakai untuk mengecek dan mengunduh pembaruan dari GitH
 | Koleksi template dan kustom | Pakai template (Sneakers, Buku, Tanaman, Vinyl, Kamera) atau rancang sendiri. Tiap koleksi punya field sendiri: teks, angka, tanggal, pilihan. |
 | Kartu bertier | Skor 0-100 dihitung dari nilai (60%), kondisi (30%), dan lama dimiliki (10%). Tier: Common, Rare (50+), Epic (70+), Legendary (85+). |
 | Bagikan kartu | Kartu digambar di Canvas lalu diekspor jadi PNG. |
+| Duplikat item | Mencatat barang yang mirip dari kartu yang sudah ada. Riwayat nilai, nota, garansi, dan pinjaman tidak ikut disalin. |
+| Pajang koleksi | Kartu layar penuh yang bisa digeser, diputar otomatis, disaring per tier, dan dibagikan. |
 | Label QR | Stiker QR ukuran kecil/sedang/besar. Cetak langsung atau bagikan PDF A4 berisi banyak label. |
 | Scan dan pinjam | Scan QR di barang untuk membuka kartunya atau mencatat peminjaman dan pengembalian. |
+| Peminjaman | Daftar pinjaman yang berjalan, terlambat, dan sudah kembali, dengan kirim pengingat dan perpanjang tempo. |
+| Cek koleksi | Scan label satu per satu untuk memastikan barang masih ada, lalu lihat yang belum ditemukan. |
 | Statistik | Total pengeluaran, nilai sekarang, per koleksi, grafik 6 bulan, batas bulanan, dan kartu statistik untuk dibagikan. |
 | Wishlist | Barang incaran dengan target harga. Notifikasi saat harga di bawah target. |
 | Pencapaian | Level kolektor (XP), lencana, dan progres set (misalnya satu seri buku). |
 | Nilai, nota, garansi | Riwayat nilai item, foto nota, dan hitung mundur garansi dengan pengingat. |
-| Pengingat | Pinjaman jatuh tempo, garansi hampir habis, dan batas pengeluaran bulanan (WorkManager, harian). |
-| Keamanan | Kunci PIN 4 angka dan sidik jari atau wajah. |
-| Data | Ekspor CSV, cadangan dan pemulihan ZIP (data beserta foto; cadangan JSON lama tetap bisa dipulihkan), widget layar utama, data contoh untuk demo. |
+| Pengingat | Pinjaman jatuh tempo, garansi hampir habis, batas pengeluaran bulanan, dan cadangan data (WorkManager, harian). |
+| Keamanan | Kunci PIN 4 angka dan sidik jari atau wajah. Tombol mata menyamarkan angka rupiah di layar, widget, dan gambar yang dibagikan. |
+| Cadangan | Cadangan dan pemulihan ZIP (data beserta foto; cadangan JSON lama tetap bisa dipulihkan). Cadangan otomatis mingguan ke folder pilihan, menyimpan 3 yang terbaru. |
+| Ekspor | Laporan koleksi PDF (dengan atau tanpa nilai rupiah) dan CSV. |
+| Layar utama | Widget total nilai koleksi, dan pintasan Scan QR serta Tambah item saat ikon aplikasi ditekan lama. |
+| Data contoh | Isi contoh untuk demo semua fitur. |
 
 ## Teknologi
 
@@ -39,7 +47,8 @@ app/src/main/java/id/kurasi/app/
   data/    Models, Db (skema), Repo (semua query), Templates, SampleData
   ui/      Activity per layar, Dock, NeoSheet, LoanSheet, Lock
   ui/view/ CardRenderer (kartu di Canvas), CardView, WordmarkView
-  util/    Rarity (rumus skor), QrUtil, LabelPdf, StatsCard, CsvExport, ImageStore, Fmt, Neo, Prefs
+  util/    Rarity (rumus skor), QrUtil, LabelPdf, ReportPdf, StatsCard, CsvExport, Backup, AutoBackup,
+           ImageStore, Fmt, Neo, Prefs
   notify/  Notifier, ReminderWorker
   widget/  KurasiWidget
 docs/      Activity diagram dan catatan rancangan

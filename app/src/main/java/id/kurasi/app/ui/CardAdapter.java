@@ -13,6 +13,7 @@ import id.kurasi.app.data.Models.Item;
 import id.kurasi.app.ui.view.CardRenderer;
 import id.kurasi.app.ui.view.CardView;
 import id.kurasi.app.util.ImageStore;
+import id.kurasi.app.util.Prefs;
 
 /** Grid kartu mini di Binder. */
 public class CardAdapter extends RecyclerView.Adapter<CardAdapter.VH> {
@@ -48,6 +49,7 @@ public class CardAdapter extends RecyclerView.Adapter<CardAdapter.VH> {
     public void onBindViewHolder(@NonNull VH h, int position) {
         Item it = items.get(position);
         CardRenderer.Data d = CardRenderer.Data.withoutPhoto(it, null);
+        if (Prefs.hideValue(h.view.getContext())) d.hideMoney();
         h.wanted = d;
         // kartu di grid hanya selebar setengah layar, jadi fotonya cukup dimuat sebesar itu
         int side = h.view.getResources().getDisplayMetrics().widthPixels / 2;

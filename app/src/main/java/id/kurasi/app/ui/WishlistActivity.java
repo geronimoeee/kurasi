@@ -17,6 +17,7 @@ import id.kurasi.app.data.Repo;
 import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.ImageStore;
 import id.kurasi.app.util.Neo;
+import id.kurasi.app.util.Prefs;
 
 /** Barang incaran dengan target harga. Notifikasi dikirim saat harga di bawah target. */
 public class WishlistActivity extends ScrollScreenActivity {
@@ -24,6 +25,16 @@ public class WishlistActivity extends ScrollScreenActivity {
     @Override
     protected String screenTitle() {
         return "Wishlist";
+    }
+
+    @Override
+    protected void decorateHeader(LinearLayout header) {
+        Ui.headerEye(header, this::rebuild);
+    }
+
+    /** Angka rupiah ringkas, disamarkan kalau tombol mata aktif. */
+    private String money(long amount) {
+        return Prefs.hideValue(this) ? "••••" : Fmt.jt(amount).toUpperCase(java.util.Locale.ROOT);
     }
 
     @Override
@@ -41,7 +52,7 @@ public class WishlistActivity extends ScrollScreenActivity {
         LinearLayout big = new LinearLayout(this);
         big.setGravity(Gravity.BOTTOM);
         TextView n = new TextView(this, null, 0, R.style.Neo_Display);
-        n.setText(Fmt.juta(repo.wishlistTarget()));
+        n.setText(Prefs.hideValue(this) ? "••••" : Fmt.juta(repo.wishlistTarget()));
         n.setTextSize(68);
         big.addView(n);
         TextView u = new TextView(this, null, 0, R.style.Neo_Display);
@@ -114,8 +125,8 @@ public class WishlistActivity extends ScrollScreenActivity {
         info.addView(top);
 
         TextView price = new TextView(this, null, 0, R.style.Neo_Label);
-        price.setText("SEKARANG " + Fmt.jt(it.price).toUpperCase(java.util.Locale.ROOT)
-                + (it.targetPrice > 0 ? " · TARGET " + Fmt.jt(it.targetPrice).toUpperCase(java.util.Locale.ROOT) : ""));
+        price.setText("SEKARANG " + money(it.price)
+                + (it.targetPrice > 0 ? " · TARGET " + money(it.targetPrice) : ""));
         info.addView(price);
 
         if (it.targetPrice > 0) {

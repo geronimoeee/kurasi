@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Menu saat ikon aplikasi ditekan lama (Android 7.1 ke atas). Keduanya lewat Binder supaya tombol kembali pulang ke sana. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@drawable/ic_shortcut_scan"
+        android:shortcutId="scan"
+        android:shortcutLongLabel="@string/shortcut_scan_long"
+        android:shortcutShortLabel="@string/shortcut_scan">
+        <intent
+            android:action="id.kurasi.app.action.SCAN"
+            android:targetClass="id.kurasi.app.ui.BinderActivity"
+            android:targetPackage="id.kurasi.app" />
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutId="add"
+        android:shortcutLongLabel="@string/shortcut_add_long"
+        android:shortcutShortLabel="@string/shortcut_add">
+        <intent
+            android:action="id.kurasi.app.action.ADD_ITEM"
+            android:targetClass="id.kurasi.app.ui.BinderActivity"
+            android:targetPackage="id.kurasi.app" />
+    </shortcut>
+</shortcuts>

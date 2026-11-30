@@ -12,6 +12,8 @@ import android.widget.TextView;
 
 import id.kurasi.app.R;
 import id.kurasi.app.util.Neo;
+import id.kurasi.app.util.Prefs;
+import id.kurasi.app.widget.KurasiWidget;
 
 /** Pembuat komponen kecil bergaya Kurasi lewat kode. */
 public final class Ui {
@@ -105,6 +107,34 @@ public final class Ui {
         mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         box.addView(mark, new LinearLayout.LayoutParams(Neo.dp(c, 62), Neo.dp(c, 50)));
         return box;
+    }
+
+    /** Ganti motif kartu di ujung header dengan tombol mata. [after] membangun ulang layarnya. */
+    public static void headerEye(LinearLayout header, Runnable after) {
+        Context c = header.getContext();
+        header.removeViewAt(header.getChildCount() - 1);
+        ImageView eye = new ImageView(c);
+        eye.setImageTintList(android.content.res.ColorStateList.valueOf(Neo.STAGE_TEXT));
+        eye.setBackgroundResource(R.drawable.bg_stage_button);
+        eye.setPadding(Neo.dp(c, 12), Neo.dp(c, 12), Neo.dp(c, 12), Neo.dp(c, 12));
+        bindEye(eye, after);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Neo.dp(c, 46), Neo.dp(c, 46));
+        lp.setMarginStart(Neo.dp(c, 8));
+        lp.setMarginEnd(Neo.dp(c, 4));
+        header.addView(eye, lp);
+    }
+
+    /** Pasang ikon dan aksi tombol mata, yang menyamarkan angka rupiah di seluruh aplikasi. */
+    public static void bindEye(ImageView eye, Runnable after) {
+        Context c = eye.getContext();
+        boolean hidden = Prefs.hideValue(c);
+        eye.setImageResource(hidden ? R.drawable.ic_eye_off : R.drawable.ic_eye);
+        eye.setContentDescription(hidden ? "Tampilkan angka rupiah" : "Sembunyikan angka rupiah");
+        eye.setOnClickListener(v -> {
+            Prefs.setHideValue(c, !hidden);
+            KurasiWidget.refresh(c);
+            after.run();
+        });
     }
 
     /** Foto kecil item untuk baris daftar: utuh dengan latar buram, atau ikon gambar kalau belum ada foto. */

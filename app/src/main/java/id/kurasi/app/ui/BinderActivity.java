@@ -10,6 +10,7 @@ import androidx.viewpager2.adapter.FragmentStateAdapter;
 import androidx.viewpager2.widget.ViewPager2;
 
 import id.kurasi.app.R;
+import id.kurasi.app.data.SampleData;
 import id.kurasi.app.util.Prefs;
 
 /**
@@ -20,6 +21,8 @@ public class BinderActivity extends BaseActivity {
     public static final int PAGE_BINDER = 0, PAGE_SCAN = 1, PAGE_STATS = 2;
     /** Diisi notifikasi "versi baru": langsung tawarkan pembaruan saat Binder dibuka. */
     public static final String EXTRA_UPDATE = "update";
+    private static final String ACTION_SCAN = "id.kurasi.app.action.SCAN";
+    private static final String ACTION_ADD_ITEM = "id.kurasi.app.action.ADD_ITEM";
 
     private ViewPager2 pager;
     private static int open;
@@ -69,6 +72,9 @@ public class BinderActivity extends BaseActivity {
             UpdatePrompt.autoCheck(this, getIntent().getBooleanExtra(EXTRA_UPDATE, false));
         }
 
+        // layar yang dibuat ulang tidak boleh menjalankan pintasannya lagi
+        if (savedInstanceState == null) runShortcut(getIntent().getAction());
+
         // tombol kembali dari Scan atau Statistik pulang ke Binder dulu, baru keluar aplikasi
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -77,6 +83,17 @@ public class BinderActivity extends BaseActivity {
                 else finish();
             }
         });
+    }
+
+    /** Pintasan dari ikon aplikasi (res/xml/shortcuts.xml). */
+    private void runShortcut(String action) {
+        if (ACTION_SCAN.equals(action)) {
+            pager.setCurrentItem(PAGE_SCAN, false);
+        } else if (ACTION_ADD_ITEM.equals(action) && Prefs.isOnboarded(this)) {
+            // Binder belum sempat menyiapkan koleksi bawaan kalau ini pertama kalinya layar dibuka
+            SampleData.ensureDefaults(this);
+            startActivity(new Intent(this, ItemFormActivity.class));
+        }
     }
 
     @Override

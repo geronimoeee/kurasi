@@ -40,8 +40,14 @@ public abstract class ScrollScreenActivity extends BaseActivity {
     /** Bangun ulang seluruh isi layar (header + build()). */
     protected void rebuild() {
         content.removeAllViews();
-        content.addView(Ui.header(this, screenTitle(), null, this::onBackTapped));
+        LinearLayout header = Ui.header(this, screenTitle(), null, this::onBackTapped);
+        decorateHeader(header);
+        content.addView(header);
         build();
+    }
+
+    /** Layar yang butuh tombol tambahan di header menimpanya. */
+    protected void decorateHeader(LinearLayout header) {
     }
 
     /** Dipanggil saat tombol kembali di header diketuk. Layar dengan isian bisa menimpanya. */

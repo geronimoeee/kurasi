@@ -145,6 +145,40 @@ public final class Prefs {
         sp(c).edit().putLong("backup_reminded_at", at).apply();
     }
 
+    // ---- cadangan otomatis
+    /** Alamat folder (tree URI) untuk cadangan otomatis, kosong = mati. */
+    public static String autoBackupFolder(Context c) {
+        return sp(c).getString("auto_folder", "");
+    }
+
+    public static String autoBackupFolderName(Context c) {
+        return sp(c).getString("auto_folder_name", "");
+    }
+
+    /** Pasang atau (dengan alamat kosong) matikan. Catatan waktu folder sebelumnya dibuang. */
+    public static void setAutoBackupFolder(Context c, String folder, String name) {
+        sp(c).edit().putString("auto_folder", folder).putString("auto_folder_name", name)
+                .remove("auto_at").remove("auto_failed_at").apply();
+    }
+
+    /** Waktu cadangan otomatis terakhir yang berhasil, 0 = belum pernah. */
+    public static long autoBackupAt(Context c) {
+        return sp(c).getLong("auto_at", 0);
+    }
+
+    public static void setAutoBackupDone(Context c, long at) {
+        sp(c).edit().putLong("auto_at", at).remove("auto_failed_at").apply();
+    }
+
+    /** Waktu kegagalan terakhir, 0 kalau percobaan terakhir tidak gagal. */
+    public static long autoBackupFailedAt(Context c) {
+        return sp(c).getLong("auto_failed_at", 0);
+    }
+
+    public static void setAutoBackupFailed(Context c, long at) {
+        sp(c).edit().putLong("auto_failed_at", at).apply();
+    }
+
     // ---- cek koleksi
     /** Pengecekan yang sedang berjalan (lihat AuditSession), kosong kalau tidak ada. */
     public static String auditSession(Context c) {

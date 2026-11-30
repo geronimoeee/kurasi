@@ -23,6 +23,7 @@ import id.kurasi.app.ui.view.CardView;
 import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.LoanMessage;
 import id.kurasi.app.util.Neo;
+import id.kurasi.app.util.Prefs;
 
 /** Halaman satu kartu: kartu besar, aksi cepat, dan ringkasan status. */
 public class CardActivity extends BaseActivity {
@@ -66,7 +67,8 @@ public class CardActivity extends BaseActivity {
         col = repo.collection(item.collectionId);
         ((TextView) findViewById(R.id.codePill)).setText("KARTU " + item.code);
         card.setCompact(false);
-        card.setData(CardRenderer.Data.from(this, item, col));
+        card.setData(cardData());
+        Ui.bindEye(findViewById(R.id.btnEye), this::load);
         TextView loanButton = findViewById(R.id.btnLoan);
         loanButton.setText(item.loaned ? "KEMBALIKAN" : "PINJAMKAN");
         // barang terjual atau wishlist tidak ada di tangan, jadi tidak bisa dipinjamkan
@@ -74,16 +76,29 @@ public class CardActivity extends BaseActivity {
         buildPanels();
     }
 
+    /** Isi kartu untuk ditampilkan dan dibagikan; angka rupiahnya mengikuti tombol mata. */
+    private CardRenderer.Data cardData() {
+        CardRenderer.Data d = CardRenderer.Data.from(this, item, col);
+        if (Prefs.hideValue(this)) d.hideMoney();
+        return d;
+    }
+
     private void buildPanels() {
         panels.removeAllViews();
+        boolean hidden = Prefs.hideValue(this);
 
         Loan loan = repo.activeLoan(item.id);
         String status;
         switch (item.status) {
-            case "WISHLIST": status = "Wishlist" + (item.targetPrice > 0 ? " · target " + Fmt.jt(item.targetPrice) : ""); break;
+            case "WISHLIST":
+                status = "Wishlist" + (item.targetPrice > 0
+                        ? " · target " + (hidden ? "••••" : Fmt.jt(item.targetPrice)) : "");
+                break;
             case "SOLD":
                 status = "Terjual";
-                if (item.soldPrice > 0) {
+                if (item.soldPrice > 0 && hidden) {
+                    status += " Rp ••••";
+                } else if (item.soldPrice > 0) {
                     status += " " + Fmt.rp(item.soldPrice);
                     if (item.price > 0) {
                         long diff = item.soldPrice - item.price;
@@ -111,7 +126,10 @@ public class CardActivity extends BaseActivity {
             }
             // item yang sudah dijual tidak punya "nilai sekarang"; hasil jualnya sudah tampil di Status
             if (!"SOLD".equals(item.status)) {
-                panels.addView(row("Nilai sekarang", Fmt.rp(item.value) + delta, item.value >= item.price ? Neo.MINT : Neo.PINK));
+                // saat disamarkan, warna untung rugi juga tidak ditampilkan
+                panels.addView(hidden ? row("Nilai sekarang", "Rp ••••", Neo.PAPER)
+                        : row("Nilai sekarang", Fmt.rp(item.value) + delta,
+                        item.value >= item.price ? Neo.MINT : Neo.PINK));
             }
             LinearLayout.LayoutParams lp = Ui.fullWidth(this, 54, "SOLD".equals(item.status) ? 10 : 14);
             panels.addView(Ui.button(this, "Nilai, nota, dan garansi", 1,
@@ -160,6 +178,10 @@ public class CardActivity extends BaseActivity {
                 panels.addView(row("Rincian", sb.toString(), Neo.PAPER));
             }
         }
+
+        panels.addView(Ui.button(this, "Duplikat item", 1, v ->
+                startActivity(new Intent(this, ItemFormActivity.class).putExtra(ItemFormActivity.EXTRA_COPY, itemId))),
+                Ui.fullWidth(this, 54, 14));
     }
 
     private LinearLayout.LayoutParams wrapTopParams(int topDp) {
@@ -231,7 +253,7 @@ public class CardActivity extends BaseActivity {
     }
 
     private void shareCard() {
-        CardShare.share(this, CardRenderer.Data.from(this, item, col),
-                item.name + " · " + item.code + " · skor " + item.score);
+        if (Prefs.hideValue(this)) toast("Angka rupiah disembunyikan, mengikuti tombol mata");
+        CardShare.share(this, cardData(), item.name + " · " + item.code + " · skor " + item.score);
     }
 }

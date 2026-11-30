@@ -36,6 +36,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import id.kurasi.app.R;
+import id.kurasi.app.data.ItemCopy;
 import id.kurasi.app.data.Models;
 import id.kurasi.app.data.Models.Collection;
 import id.kurasi.app.data.Models.FieldDef;
@@ -72,6 +73,8 @@ public class ItemFormActivity extends BaseActivity {
     /** Status di database saat layar dibuka. */
     private boolean wasWishlist, wasLoaned;
     private static final String STATE_ITEM = "item", STATE_SIG = "sig", STATE_CAMERA = "camera";
+    /** Id item yang disalin menjadi item baru. */
+    static final String EXTRA_COPY = "copyFrom";
 
     private final ActivityResultLauncher<PickVisualMediaRequest> pickPhoto = registerForActivityResult(
             new ActivityResultContracts.PickVisualMedia(), uri -> {
@@ -121,14 +124,19 @@ public class ItemFormActivity extends BaseActivity {
                 editing = true;
             }
         }
-        if (restored == null && !editing) {
+        long copyFrom = getIntent().getLongExtra(EXTRA_COPY, 0);
+        Item source = copyFrom > 0 ? repo.item(copyFrom) : null;
+        if (restored == null && source != null) {
+            item = ItemCopy.of(source, System.currentTimeMillis());
+        } else if (restored == null && !editing) {
             item.collectionId = getIntent().getLongExtra("collectionId", 0);
             if (item.collectionId == 0) item.collectionId = cols.get(0).id;
             item.acquiredAt = System.currentTimeMillis();
             if (getIntent().getBooleanExtra("wishlist", false)) item.status = Models.S_WISHLIST;
         }
 
-        ((TextView) findViewById(R.id.title)).setText(editing ? "UBAH ITEM" : "ITEM BARU");
+        ((TextView) findViewById(R.id.title)).setText(editing ? "UBAH ITEM"
+                : source != null ? "SALIN ITEM" : "ITEM BARU");
         findViewById(R.id.btnBack).setOnClickListener(v -> closeOrAsk(this::isDirty));
         guardBack(this::isDirty);
         View del = findViewById(R.id.btnDelete);
@@ -522,6 +530,10 @@ public class ItemFormActivity extends BaseActivity {
         toast(!editing ? "Kartu dibuat: " + item.code
                 : wasLoaned && !Models.S_OWNED.equals(item.status) ? "Disimpan. Catatan pinjamannya ditutup."
                 : "Perubahan disimpan");
+        // hasil salinan langsung dibuka, supaya tidak tertukar dengan kartu asalnya yang ada di belakang
+        if (!editing && getIntent().hasExtra(EXTRA_COPY)) {
+            startActivity(new Intent(this, CardActivity.class).putExtra("id", item.id));
+        }
         finish();
     }
 

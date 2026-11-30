@@ -106,7 +106,7 @@ public class BinderFragment extends ScreenFragment {
         root.findViewById(R.id.btnBell).setOnClickListener(v -> showAttention());
         btnEye.setOnClickListener(v -> {
             Prefs.setHideValue(ctx(), !Prefs.hideValue(ctx()));
-            refreshHero();
+            refreshAll();
             id.kurasi.app.widget.KurasiWidget.refresh(ctx());
         });
         btnFilter.setOnClickListener(v -> showFilter());

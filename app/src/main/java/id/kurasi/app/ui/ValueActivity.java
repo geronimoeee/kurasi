@@ -34,6 +34,7 @@ import id.kurasi.app.data.Repo;
 import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.ImageStore;
 import id.kurasi.app.util.Neo;
+import id.kurasi.app.util.Prefs;
 
 /** Riwayat nilai item, foto nota pembelian, dan garansi toko dengan pengingat. */
 public class ValueActivity extends BaseActivity {
@@ -144,8 +145,13 @@ public class ValueActivity extends BaseActivity {
     private void build() {
         content.removeAllViews();
 
-        content.addView(Ui.header(this, "Nilai dan nota",
-                item.code + " · " + item.name.toUpperCase(java.util.Locale.ROOT), this::finish));
+        LinearLayout header = Ui.header(this, "Nilai dan nota",
+                item.code + " · " + item.name.toUpperCase(java.util.Locale.ROOT), this::finish);
+        Ui.headerEye(header, () -> {
+            keepStore();
+            build();
+        });
+        content.addView(header);
 
         buildValue();
         buildReceipt();
@@ -173,7 +179,8 @@ public class ValueActivity extends BaseActivity {
         TextView l = new TextView(this, null, 0, R.style.Neo_Mono);
         l.setText("NILAI SEKARANG");
         top.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        if (item.price > 0) {
+        boolean hidden = Prefs.hideValue(this);
+        if (item.price > 0 && !hidden) {
             int pct = Math.round((item.value - item.price) * 100f / item.price);
             TextView tag = new TextView(this, null, 0, R.style.Neo_Mono);
             tag.setText((pct >= 0 ? "+" : "") + pct + "%");
@@ -187,7 +194,7 @@ public class ValueActivity extends BaseActivity {
         LinearLayout big = new LinearLayout(this);
         big.setGravity(Gravity.BOTTOM);
         TextView n = new TextView(this, null, 0, R.style.Neo_Display);
-        n.setText(Fmt.juta(item.value));
+        n.setText(hidden ? "••••" : Fmt.juta(item.value));
         n.setTextSize(60);
         big.addView(n);
         TextView u = new TextView(this, null, 0, R.style.Neo_Display);
@@ -196,7 +203,7 @@ public class ValueActivity extends BaseActivity {
         u.setPadding(dp(6), 0, 0, dp(6));
         big.addView(u, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TextView buy = new TextView(this, null, 0, R.style.Neo_Label);
-        buy.setText("BELI " + Fmt.jt(item.price).toUpperCase(java.util.Locale.ROOT));
+        buy.setText("BELI " + (hidden ? "••••" : Fmt.jt(item.price).toUpperCase(java.util.Locale.ROOT)));
         big.addView(buy);
         box.addView(big);
 
@@ -228,7 +235,8 @@ public class ValueActivity extends BaseActivity {
         if (vals.size() > 1) {
             ValueRecord last = vals.get(vals.size() - 1);
             content.addView(Ui.button(this, "Hapus catatan terakhir", 1, v ->
-                    confirm("Hapus catatan " + Fmt.rp(last.value) + "?", "Ya, hapus catatan", () -> {
+                    confirm(hidden ? "Hapus catatan terakhir?" : "Hapus catatan " + Fmt.rp(last.value) + "?",
+                            "Ya, hapus catatan", () -> {
                         keepStore();
                         repo.deleteLastValue(item.id);
                         item = repo.item(item.id);
@@ -297,7 +305,9 @@ public class ValueActivity extends BaseActivity {
         info.addView(hint);
         info.addView(etStore, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
         TextView meta = new TextView(this, null, 0, R.style.Neo_Label);
-        meta.setText(item.acquiredAt > 0 ? Fmt.date(item.acquiredAt).toUpperCase(java.util.Locale.ROOT) + " · " + Fmt.rp(item.price).toUpperCase(java.util.Locale.ROOT) : "");
+        String paid = Prefs.hideValue(this) ? "RP ••••" : Fmt.rp(item.price).toUpperCase(java.util.Locale.ROOT);
+        meta.setText(item.acquiredAt > 0
+                ? Fmt.date(item.acquiredAt).toUpperCase(java.util.Locale.ROOT) + " · " + paid : "");
         info.addView(meta);
         LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         il.setMarginStart(dp(12));
