@@ -48,6 +48,12 @@
         <activity
             android:screenOrientation="portrait" android:name=".ui.CollectionsActivity" />
         <activity
+            android:screenOrientation="portrait" android:name=".ui.LoansActivity" />
+        <activity
+            android:screenOrientation="portrait" android:name=".ui.AuditActivity" />
+        <activity
+            android:screenOrientation="portrait" android:name=".ui.AuditScanActivity" />
+        <activity
             android:screenOrientation="portrait"
             android:name=".ui.CollectionEditorActivity"
             android:windowSoftInputMode="adjustResize" />

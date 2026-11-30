@@ -76,6 +76,7 @@ public final class Backup {
         if (b0 != 'P' || b1 != 'K') {
             // cadangan JSON lama
             repo.restore(new JSONObject(readAll(in)));
+            Prefs.clearAudit(c);
             ImageStore.cleanup(c, repo.photoPaths());
             return 0;
         }
@@ -102,6 +103,7 @@ public final class Backup {
             }
             if (root == null) throw new JSONException("Cadangan tidak berisi data");
             repo.restore(root, photoMap);
+            Prefs.clearAudit(c);
         } finally {
             // hapus foto yang tidak terpakai: sisa data lama, atau foto baru kalau pemulihan gagal
             ImageStore.cleanup(c, repo.photoPaths());

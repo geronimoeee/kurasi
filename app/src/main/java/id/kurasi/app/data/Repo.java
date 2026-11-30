@@ -412,14 +412,35 @@ public final class Repo {
 
     /** Pinjaman yang belum kembali dan jatuh tempo sebelum waktu tertentu. */
     public List<Loan> loansDueBefore(long ms) {
+        return namedLoans("l.returned_at=0 AND l.due_at<=? ORDER BY l.due_at", new String[]{"" + ms});
+    }
+
+    /** Semua pinjaman yang belum kembali, dari yang paling mendesak. */
+    public List<Loan> activeLoans() {
+        return namedLoans("l.returned_at=0 ORDER BY l.due_at", null);
+    }
+
+    /** Semua pinjaman yang sudah kembali, dari yang terbaru. */
+    public List<Loan> returnedLoans() {
+        return namedLoans("l.returned_at>0 ORDER BY l.returned_at DESC, l._id DESC", null);
+    }
+
+    public void extendLoan(long loanId, long dueAt) {
+        ContentValues v = new ContentValues();
+        v.put("due_at", dueAt);
+        w().update("loans", v, "_id=? AND returned_at=0", new String[]{"" + loanId});
+    }
+
+    /** Pinjaman beserta nama, kode, dan foto barangnya. */
+    private List<Loan> namedLoans(String where, String[] args) {
         List<Loan> out = new ArrayList<>();
-        try (Cursor c = r().rawQuery("SELECT l.*, i.name AS iname, i.code AS icode FROM loans l "
-                + "JOIN items i ON i._id=l.item_id WHERE l.returned_at=0 AND l.due_at<=? ORDER BY l.due_at",
-                new String[]{"" + ms})) {
+        try (Cursor c = r().rawQuery("SELECT l.*, i.name AS iname, i.code AS icode, i.photo AS iphoto FROM loans l "
+                + "JOIN items i ON i._id=l.item_id WHERE " + where, args)) {
             while (c.moveToNext()) {
                 Loan l = readLoan(c);
                 l.itemName = c.getString(c.getColumnIndexOrThrow("iname"));
                 l.itemCode = c.getString(c.getColumnIndexOrThrow("icode"));
+                l.itemPhoto = c.getString(c.getColumnIndexOrThrow("iphoto"));
                 out.add(l);
             }
         }

@@ -431,10 +431,67 @@ public class BinderFragment extends ScreenFragment {
 
     private void showMenu() {
         NeoSheet s = new NeoSheet(ctx(), "Menu");
-        s.addButton("Wishlist", 1, () -> startActivity(new Intent().setClassName(ctx(), "id.kurasi.app.ui.WishlistActivity")));
-        s.addButton("Pencapaian", 1, () -> startActivity(new Intent().setClassName(ctx(), "id.kurasi.app.ui.AchievementsActivity")));
-        s.addButton("Kelola koleksi", 1, () -> startActivity(new Intent().setClassName(ctx(), "id.kurasi.app.ui.CollectionsActivity")));
-        s.addButton("Pengaturan", 1, () -> startActivity(new Intent().setClassName(ctx(), "id.kurasi.app.ui.SettingsActivity")));
+        int loans = repo.activeLoans().size();
+        boolean checking = AuditActivity.current(ctx()) != null;
+        menuRow(s,
+                menuTile(s, "Peminjaman", loans > 0 ? loans + " dipinjam" : "Semua di rak",
+                        R.drawable.ic_swap, Neo.CYAN, LoansActivity.class),
+                menuTile(s, "Cek koleksi", checking ? "Sedang berjalan" : "Scan isi rak",
+                        R.drawable.ic_check, Neo.MINT, AuditActivity.class));
+        menuRow(s,
+                menuTile(s, "Wishlist", "Barang incaran", R.drawable.ic_heart, Neo.PINK, WishlistActivity.class),
+                menuTile(s, "Pencapaian", "Lencana dan set", R.drawable.ic_star, Neo.ACCENT,
+                        AchievementsActivity.class));
+        menuRow(s,
+                menuTile(s, "Kelola koleksi", "Jenis dan isian", R.drawable.ic_grid, Neo.LAVENDER,
+                        CollectionsActivity.class),
+                menuTile(s, "Pengaturan", "PIN dan cadangan", R.drawable.ic_tune, Neo.COMMON,
+                        SettingsActivity.class));
         s.show();
+    }
+
+    private void menuRow(NeoSheet s, View left, View right) {
+        LinearLayout row = new LinearLayout(ctx());
+        row.setBaselineAligned(false);
+        row.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+        rp.setMarginStart(dp(12));
+        row.addView(right, rp);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(12);
+        s.body().addView(row, lp);
+    }
+
+    /** Satu kotak menu berwarna: ikon, nama halaman, dan keterangan singkat. */
+    private View menuTile(NeoSheet s, String title, String detail, int icon, int color, Class<?> target) {
+        LinearLayout box = new LinearLayout(ctx());
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(Neo.card(ctx(), color, 18, 4));
+        box.setPadding(dp(14), dp(12), dp(14), dp(16));
+        box.setClickable(true);
+        box.setFocusable(true);
+        box.setOnClickListener(v -> {
+            s.dismiss();
+            startActivity(new Intent(ctx(), target));
+        });
+        ImageView image = new ImageView(ctx());
+        image.setImageResource(icon);
+        image.setImageTintList(android.content.res.ColorStateList.valueOf(Neo.ON_FILL));
+        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        box.addView(image, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        TextView name = new TextView(ctx(), null, 0, R.style.Neo_Display);
+        name.setText(title.toUpperCase(java.util.Locale.ROOT));
+        name.setTextSize(19);
+        name.setTextColor(Neo.ON_FILL);
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nl.topMargin = dp(8);
+        box.addView(name, nl);
+        TextView info = new TextView(ctx(), null, 0, R.style.Neo_Label);
+        info.setText(detail);
+        info.setTextColor(Neo.ON_FILL);
+        box.addView(info);
+        return box;
     }
 }

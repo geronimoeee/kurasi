@@ -23,6 +23,9 @@ public final class NeoSheet {
     public NeoSheet(Context c, String title) {
         ctx = c;
         dialog = new BottomSheetDialog(c);
+        // langsung terbuka penuh: di layar pendek, posisi setengah memotong tombol paling bawah
+        dialog.getBehavior().setSkipCollapsed(true);
+        dialog.getBehavior().setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
         LinearLayout root = new LinearLayout(c);
         root.setOrientation(LinearLayout.VERTICAL);
         int p = Neo.dp(c, 20);

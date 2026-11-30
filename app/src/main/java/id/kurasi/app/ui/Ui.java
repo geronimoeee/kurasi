@@ -107,6 +107,24 @@ public final class Ui {
         return box;
     }
 
+    /** Foto kecil item untuk baris daftar: utuh dengan latar buram, atau ikon gambar kalau belum ada foto. */
+    public static ImageView thumb(Context c, String photo) {
+        ImageView img = new ImageView(c);
+        img.setBackground(Neo.flat(c, Neo.BG, 12));
+        img.setPadding(Neo.dp(c, 2), Neo.dp(c, 2), Neo.dp(c, 2), Neo.dp(c, 2));
+        img.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        android.graphics.Bitmap b = id.kurasi.app.util.ImageStore.load(photo, 200);
+        if (b != null) {
+            img.setScaleType(ImageView.ScaleType.FIT_XY);
+            img.setImageDrawable(id.kurasi.app.ui.view.PhotoFit.drawable(b, Neo.dp(c, 10)));
+        } else {
+            img.setImageResource(R.drawable.ic_image);
+            img.setImageTintList(android.content.res.ColorStateList.valueOf(Neo.INK));
+            img.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        }
+        return img;
+    }
+
     /** Beri tinggi 58dp dan jarak ke tombol. */
     public static LinearLayout.LayoutParams fullWidth(Context c, int heightDp, int topMarginDp) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(

@@ -145,6 +145,30 @@ public final class Prefs {
         sp(c).edit().putLong("backup_reminded_at", at).apply();
     }
 
+    // ---- cek koleksi
+    /** Pengecekan yang sedang berjalan (lihat AuditSession), kosong kalau tidak ada. */
+    public static String auditSession(Context c) {
+        return sp(c).getString("audit", "");
+    }
+
+    public static void setAuditSession(Context c, String session) {
+        sp(c).edit().putString("audit", session).apply();
+    }
+
+    /** Hasil cek terakhir: waktu, jumlah ditemukan, jumlah seharusnya, cakupan; satu per baris. */
+    public static String auditLast(Context c) {
+        return sp(c).getString("audit_last", "");
+    }
+
+    public static void setAuditLast(Context c, String result) {
+        sp(c).edit().putString("audit_last", result).apply();
+    }
+
+    /** Dipanggil saat data diganti atau dihapus semua, karena catatan cek merujuk data lama. */
+    public static void clearAudit(Context c) {
+        sp(c).edit().remove("audit").remove("audit_last").apply();
+    }
+
     private static String hash(String pin) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");

@@ -94,6 +94,7 @@ public final class Models {
         public long returnedAt;
         public String itemName = "";
         public String itemCode = "";
+        public String itemPhoto = "";
     }
 
     public static class ValueRecord {

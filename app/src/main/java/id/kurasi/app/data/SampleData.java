@@ -138,6 +138,7 @@ public final class SampleData {
         for (Collection col : repo.collections()) repo.deleteCollection(col.id);
         List<SetDef> sets = repo.sets();
         for (SetDef s : sets) repo.deleteSet(s.id);
+        Prefs.clearAudit(c);
     }
 
     /** Dipakai di daftar: peta id koleksi ke nama untuk menampilkan label cepat. */
