@@ -14,6 +14,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -115,6 +117,14 @@ public class BinderFragment extends ScreenFragment {
         });
         // dock disembunyikan saat mengetik supaya tidak menutupi hasil
         etSearch.setOnFocusChangeListener((v, focused) -> dock.setVisibility(focused ? View.GONE : View.VISIBLE));
+        // keyboard ditutup (misalnya dengan tombol kembali) berarti selesai mencari: lepas fokus supaya dock muncul lagi
+        final boolean[] keyboardShown = {false};
+        root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(root);
+            boolean shown = insets != null && insets.isVisible(WindowInsetsCompat.Type.ime());
+            if (keyboardShown[0] && !shown && etSearch.hasFocus()) etSearch.clearFocus();
+            keyboardShown[0] = shown;
+        });
 
         // blur dock di belakang daftar kartu dihitung ulang saat daftar di-scroll
         if (dock instanceof id.kurasi.app.ui.view.GlassDock) ((id.kurasi.app.ui.view.GlassDock) dock).watch(grid);
@@ -126,6 +136,13 @@ public class BinderFragment extends ScreenFragment {
         super.onResume();
         refreshAll();
         id.kurasi.app.widget.KurasiWidget.refresh(ctx());
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        // pindah halaman atau layar: pencarian tidak boleh terus menahan dock tersembunyi
+        etSearch.clearFocus();
     }
 
     private void hideKeyboard() {

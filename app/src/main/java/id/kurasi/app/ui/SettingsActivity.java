@@ -98,8 +98,9 @@ public class SettingsActivity extends ScrollScreenActivity {
         // ---- Keamanan
         content.addView(Ui.label(this, "Keamanan"));
         boolean hasPin = Prefs.hasPin(this);
+        Runnable changePin = hasPin ? () -> askPin(this::pinSheet) : this::pinSheet;
         content.addView(action(hasPin ? "Ubah PIN" : "Pasang PIN 4 angka",
-                "Aplikasi meminta PIN saat dibuka atau setelah ditinggal 30 detik.", this::pinSheet));
+                "Aplikasi meminta PIN saat dibuka atau setelah ditinggal 30 detik.", changePin));
         if (hasPin) {
             boolean bioOk = BiometricManager.from(this).canAuthenticate(
                     BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS;
@@ -110,12 +111,13 @@ public class SettingsActivity extends ScrollScreenActivity {
                             rebuild();
                         }), wrapTop(10));
             }
-            content.addView(action("Hapus PIN", "Nonaktifkan kunci aplikasi.", () -> {
+            content.addView(action("Hapus PIN", "Nonaktifkan kunci aplikasi.", () -> askPin(() -> {
                 Prefs.setPin(this, "");
                 Prefs.setUseBiometric(this, false);
                 Lock.protectPreview(this);
+                KurasiWidget.refresh(this);
                 rebuild();
-            }), wrapTop(10));
+            })), wrapTop(10));
         }
 
         // ---- Data
@@ -223,9 +225,41 @@ public class SettingsActivity extends ScrollScreenActivity {
             Prefs.setPin(this, p);
             Lock.markUnlocked();
             Lock.protectPreview(this);
+            KurasiWidget.refresh(this);
             s.dismiss();
             toast("PIN dipasang");
             rebuild();
+        });
+        s.show();
+    }
+
+    /** Minta PIN yang sedang dipakai sebelum PIN boleh diubah atau dihapus. */
+    private void askPin(Runnable ok) {
+        NeoSheet s = new NeoSheet(this, "PIN sekarang");
+        s.body().addView(Ui.label(this, "PIN yang sedang dipakai"));
+        EditText e = pinField();
+        s.body().addView(e, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+        s.addButton("Lanjut", 0, null);
+        s.body().getChildAt(s.body().getChildCount() - 1).setOnClickListener(v -> {
+            String pin = e.getText().toString();
+            if (pin.length() != 4) {
+                e.setError("PIN harus 4 angka");
+                return;
+            }
+            long wait = Prefs.pinWaitMs(this);
+            if (wait > 0) {
+                e.setError("Terlalu sering salah. Tunggu " + (wait + 999) / 1000 + " detik.");
+                return;
+            }
+            if (!Prefs.checkPin(this, pin)) {
+                Prefs.pinFailed(this);
+                e.setText("");
+                e.setError("PIN salah");
+                return;
+            }
+            Prefs.pinSucceeded(this);
+            s.dismiss();
+            ok.run();
         });
         s.show();
     }

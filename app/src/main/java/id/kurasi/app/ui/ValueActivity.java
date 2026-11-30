@@ -88,6 +88,9 @@ public class ValueActivity extends BaseActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // aplikasi sempat ditutup Android saat kamera terbuka: ingat lagi berkas yang sedang diisi kamera
+        String camera = savedInstanceState == null ? null : savedInstanceState.getString("camera");
+        if (camera != null) pendingCamera = new File(camera);
         ScrollView sv = new ScrollView(this);
         sv.setBackgroundColor(Neo.BG);
         sv.setClipToPadding(false);
@@ -97,6 +100,12 @@ public class ValueActivity extends BaseActivity {
         sv.addView(content);
         setContentView(sv);
         repo = Repo.get(this);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (pendingCamera != null) out.putString("camera", pendingCamera.getAbsolutePath());
     }
 
     @Override

@@ -12,6 +12,7 @@ import id.kurasi.app.R;
 import id.kurasi.app.data.Repo;
 import id.kurasi.app.ui.BinderActivity;
 import id.kurasi.app.util.Fmt;
+import id.kurasi.app.util.Prefs;
 
 /** Widget layar utama: total nilai koleksi dan jumlah kartu. */
 public class KurasiWidget extends AppWidgetProvider {
@@ -32,7 +33,8 @@ public class KurasiWidget extends AppWidgetProvider {
     private static RemoteViews views(Context c) {
         Repo repo = Repo.get(c);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_kurasi);
-        v.setTextViewText(R.id.wValue, Fmt.juta(repo.totalValue()));
+        // dengan PIN terpasang, nilai koleksi tidak dipajang di layar utama
+        v.setTextViewText(R.id.wValue, Prefs.hasPin(c) ? "•••" : Fmt.juta(repo.totalValue()));
         v.setTextViewText(R.id.wCount, repo.ownedCount() + " KARTU");
         Intent i = new Intent(c, BinderActivity.class);
         PendingIntent pi = PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

@@ -66,6 +66,8 @@ public class ItemFormActivity extends BaseActivity {
     private final Map<Long, Supplier<String>> getters = new HashMap<>();
     private File pendingCamera;
     private String initialSig;
+    private boolean valueFollowsPrice = true;
+    private static final String STATE_ITEM = "item", STATE_SIG = "sig", STATE_CAMERA = "camera";
 
     private final ActivityResultLauncher<PickVisualMediaRequest> pickPhoto = registerForActivityResult(
             new ActivityResultContracts.PickVisualMedia(), uri -> {
@@ -101,14 +103,21 @@ public class ItemFormActivity extends BaseActivity {
         preview.setCompact(false);
 
         long id = getIntent().getLongExtra("id", 0);
-        if (id > 0) {
+        // aplikasi sempat ditutup Android (misalnya saat kamera terbuka): lanjutkan isian yang tersimpan
+        Item restored = savedInstanceState == null ? null : (Item) savedInstanceState.getSerializable(STATE_ITEM);
+        if (restored != null) {
+            item = restored;
+            editing = item.id > 0;
+            String camera = savedInstanceState.getString(STATE_CAMERA);
+            if (camera != null) pendingCamera = new File(camera);
+        } else if (id > 0) {
             Item loaded = repo.item(id);
             if (loaded != null) {
                 item = loaded;
                 editing = true;
             }
         }
-        if (!editing) {
+        if (restored == null && !editing) {
             item.collectionId = getIntent().getLongExtra("collectionId", 0);
             if (item.collectionId == 0) item.collectionId = cols.get(0).id;
             item.acquiredAt = System.currentTimeMillis();
@@ -131,8 +140,19 @@ public class ItemFormActivity extends BaseActivity {
                     .show());
         }
         findViewById(R.id.btnSave).setOnClickListener(v -> save());
+        valueFollowsPrice = !editing || repo.valueFollowsPrice(item.id);
         buildForm();
-        initialSig = signature();
+        initialSig = restored != null ? savedInstanceState.getString(STATE_SIG) : signature();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (form == null) return;
+        syncFromViews();
+        out.putSerializable(STATE_ITEM, item);
+        out.putString(STATE_SIG, initialSig);
+        if (pendingCamera != null) out.putString(STATE_CAMERA, pendingCamera.getAbsolutePath());
     }
 
     /** Ringkasan isian saat ini, dipakai untuk mengetahui apakah ada perubahan yang belum disimpan. */
@@ -437,7 +457,8 @@ public class ItemFormActivity extends BaseActivity {
         if (preview == null || form == null || etName == null) return;
         syncFromViews();
         Collection cur = current();
-        long value = Models.S_WISHLIST.equals(item.status) || item.value <= 0 ? item.price : item.value;
+        long value = Models.S_WISHLIST.equals(item.status) || valueFollowsPrice || item.value <= 0
+                ? item.price : item.value;
         item.score = Rarity.withOverride(Rarity.score(value, item.condition, item.acquiredAt), item.tierOverride);
         String codeBackup = item.code;
         if (item.code.isEmpty()) item.code = cur.prefix + "-NEW";

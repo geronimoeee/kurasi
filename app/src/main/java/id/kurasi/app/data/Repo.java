@@ -134,6 +134,13 @@ public final class Repo {
         return col.id;
     }
 
+    /** Jumlah item yang sudah mengisi detail ini. */
+    public int filledCount(long fieldId) {
+        try (Cursor c = r().rawQuery("SELECT COUNT(*) FROM item_values WHERE field_id=?", new String[]{"" + fieldId})) {
+            return c.moveToFirst() ? c.getInt(0) : 0;
+        }
+    }
+
     public void deleteCollection(long id) {
         w().delete("collections", "_id=?", new String[]{"" + id});
     }
@@ -261,7 +268,9 @@ public final class Repo {
         SQLiteDatabase d = w();
         d.beginTransaction();
         try {
-            if (Models.S_WISHLIST.equals(it.status) || it.value <= 0) it.value = it.price;
+            // dibaca sebelum baris lama ditimpa
+            boolean follows = it.id != 0 && valueFollowsPrice(it.id);
+            if (Models.S_WISHLIST.equals(it.status) || follows || it.value <= 0) it.value = it.price;
             it.score = Rarity.withOverride(Rarity.score(it.value, it.condition, it.acquiredAt), it.tierOverride);
             // harga jual hanya disimpan untuk item yang berstatus Terjual
             if (!Models.S_SOLD.equals(it.status)) it.soldPrice = 0;
@@ -296,6 +305,7 @@ public final class Repo {
                 }
             } else {
                 d.update("items", v, "_id=?", new String[]{"" + it.id});
+                if (follows) syncFirstValue(d, it);
                 // item yang baru pindah dari wishlist belum punya catatan nilai pertama
                 if (!Models.S_WISHLIST.equals(it.status) && it.value > 0 && countValues(d, it.id) == 0) {
                     insertValue(d, it.id, it.value, it.acquiredAt > 0 ? it.acquiredAt : System.currentTimeMillis());
@@ -316,6 +326,26 @@ public final class Repo {
             d.endTransaction();
         }
         return it.id;
+    }
+
+    /** True selama nilai item belum pernah dicatat terpisah dari harga belinya (lihat ValueRule). */
+    public boolean valueFollowsPrice(long itemId) {
+        try (Cursor c = r().rawQuery("SELECT price, value FROM items WHERE _id=?", new String[]{"" + itemId})) {
+            return c.moveToFirst() && ValueRule.followsPrice(c.getLong(0), c.getLong(1), countValues(r(), itemId));
+        }
+    }
+
+    /** Betulkan catatan nilai pertama supaya sama dengan harga dan tanggal beli yang baru. */
+    private void syncFirstValue(SQLiteDatabase d, Item it) {
+        String[] who = {"" + it.id};
+        if (it.value <= 0) {
+            d.delete("value_history", "item_id=?", who);
+            return;
+        }
+        ContentValues v = new ContentValues();
+        v.put("value", it.value);
+        if (it.acquiredAt > 0) v.put("at", it.acquiredAt);
+        d.update("value_history", v, "item_id=?", who);
     }
 
     private int countValues(SQLiteDatabase d, long itemId) {

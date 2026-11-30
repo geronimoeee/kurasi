@@ -14,7 +14,8 @@ public final class CsvExport {
     private CsvExport() {}
 
     public static String build(Repo repo) {
-        StringBuilder sb = new StringBuilder();
+        // penanda UTF-8 (BOM) di awal supaya Excel membaca huruf beraksen dengan benar
+        StringBuilder sb = new StringBuilder("\uFEFF");
         sb.append("kode,koleksi,nama,status,kondisi,harga_beli,nilai_sekarang,harga_jual,tanggal_beli,skor,tier,detail,catatan\n");
         Map<Long, Collection> cols = new HashMap<>();
         for (Collection c : repo.collections()) cols.put(c.id, c);

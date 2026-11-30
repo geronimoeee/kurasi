@@ -52,7 +52,9 @@ public final class Models {
         }
     }
 
-    public static class Item {
+    /** Serializable supaya isian form bisa disimpan saat Android menutup aplikasi di latar belakang. */
+    public static class Item implements java.io.Serializable {
+        private static final long serialVersionUID = 1L;
         public long id;
         public long collectionId;
         public String code = "";

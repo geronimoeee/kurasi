@@ -288,6 +288,38 @@ public class CollectionEditorActivity extends ScrollScreenActivity {
             }
             clean.add(f);
         }
+        String lost = editing ? lostDetails(clean) : "";
+        if (lost.isEmpty()) {
+            store(clean, skipped);
+            return;
+        }
+        final int dropped = skipped;
+        NeoSheet sheet = new NeoSheet(this, "Hapus detail?");
+        TextView warning = new TextView(this, null, 0, R.style.Neo_Body);
+        warning.setText("Isian ini akan hilang permanen dari item: " + lost + ".");
+        warning.setTextSize(14);
+        sheet.body().addView(warning);
+        sheet.addButton("Ya, hapus dan simpan", 2, () -> store(clean, dropped))
+                .addButton("Batal", 1, null)
+                .show();
+    }
+
+    /** Detail lama yang tidak ikut disimpan padahal sudah diisi, misalnya "Penulis (3 item)". Kosong kalau tidak ada. */
+    private String lostDetails(List<FieldDef> kept) {
+        Repo repo = Repo.get(this);
+        StringBuilder sb = new StringBuilder();
+        for (FieldDef old : repo.fieldsOf(col.id)) {
+            boolean stays = false;
+            for (FieldDef f : kept) stays |= f.id == old.id;
+            int filled = stays ? 0 : repo.filledCount(old.id);
+            if (filled == 0) continue;
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(old.name).append(" (").append(filled).append(" item)");
+        }
+        return sb.toString();
+    }
+
+    private void store(List<FieldDef> clean, int skipped) {
         col.fields = clean;
         if (!editing || col.prefix.isEmpty()) {
             if (col.prefix.isEmpty() || Templates.byKey(col.template) == null) col.prefix = Templates.prefixFor(col.name);

@@ -68,7 +68,7 @@ public class ReminderWorker extends Worker {
 
         // garansi: 30 hari dan 7 hari sebelum habis
         for (Item it : repo.items(0, null, null)) {
-            if (it.warrantyUntil <= now || Models.S_WISHLIST.equals(it.status)) continue;
+            if (it.warrantyUntil <= now || !Models.S_OWNED.equals(it.status)) continue;
             long days = (long) Math.ceil((it.warrantyUntil - now) / (double) DAY);
             String stage = days <= 7 ? "7" : days <= 30 ? "30" : null;
             if (stage == null) continue;
