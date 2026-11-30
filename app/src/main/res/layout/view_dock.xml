@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <id.kurasi.app.ui.view.GlassDock xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/dock"
     android:layout_width="match_parent"
     android:layout_height="68dp"
@@ -72,6 +73,7 @@
             android:background="@drawable/bg_dock_plus"
             android:contentDescription="Item baru"
             android:padding="13dp"
-            android:src="@drawable/ic_plus" />
+            android:src="@drawable/ic_plus"
+            app:tint="@color/onfill" />
     </FrameLayout>
 </id.kurasi.app.ui.view.GlassDock>

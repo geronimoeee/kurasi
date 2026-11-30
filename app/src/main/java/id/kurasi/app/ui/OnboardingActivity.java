@@ -116,7 +116,7 @@ public class OnboardingActivity extends BaseActivity {
         for (int i = 0; i < PAGES; i++) {
             final int target = i;
             View d = new View(this);
-            d.setBackground(Neo.flat(this, i == p ? Neo.ACCENT : Neo.PAPER, 8));
+            d.setBackground(Neo.flat(this, i == p ? Neo.PRIMARY : Neo.PAPER, 8));
             d.setContentDescription("Halaman " + (i + 1));
             d.setOnClickListener(v -> goTo(target));
             LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(i == p ? 30 : 16), dp(16));
@@ -181,7 +181,16 @@ public class OnboardingActivity extends BaseActivity {
         // kartu contoh diberi lebar tetap supaya teks dan tombol di bawahnya tetap muat
         if (p == 0) vl.width = dp(210);
         if (p == PAGES - 1) vl.width = dp(150);
-        slide.addView(visual, vl);
+        // gambar contoh dipajang di atas panggung gelap, sama dengan panel di Binder
+        FrameLayout stage = new FrameLayout(this);
+        stage.setBackgroundResource(R.drawable.bg_stage);
+        stage.setPadding(dp(18), dp(18), dp(18), dp(18));
+        vl.gravity = Gravity.CENTER_HORIZONTAL;
+        stage.addView(visual, new FrameLayout.LayoutParams(vl.width, vl.height, Gravity.CENTER_HORIZONTAL));
+        LinearLayout.LayoutParams stageParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        stageParams.topMargin = dp(8);
+        slide.addView(stage, stageParams);
 
         TextView t = new TextView(this, null, 0, R.style.Neo_Title);
         t.setText(title);
@@ -275,7 +284,7 @@ public class OnboardingActivity extends BaseActivity {
         TextView code = new TextView(this, null, 0, R.style.Neo_Display);
         code.setText("SNK-014");
         code.setTextSize(24);
-        code.setBackground(Neo.flat(this, Neo.ACCENT, 10));
+        code.setBackground(Neo.flat(this, Neo.PRIMARY, 10));
         code.setTextColor(Neo.ON_FILL);
         code.setPadding(dp(8), dp(1), dp(8), 0);
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(

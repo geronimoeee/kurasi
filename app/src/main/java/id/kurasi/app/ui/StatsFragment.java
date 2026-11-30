@@ -77,8 +77,8 @@ public class StatsFragment extends ScreenFragment {
         // total
         LinearLayout total = new LinearLayout(ctx());
         total.setOrientation(LinearLayout.VERTICAL);
-        total.setBackground(Neo.card(ctx(), Neo.ACCENT, 22, 5));
-        total.setPadding(dp(16), dp(12), dp(21), dp(19));
+        total.setBackgroundResource(R.drawable.bg_stage);
+        total.setPadding(dp(18), dp(14), dp(18), dp(16));
         TextView l = new TextView(ctx(), null, 0, R.style.Neo_Mono);
         l.setText("TOTAL PENGELUARAN");
         total.addView(l);
@@ -106,7 +106,11 @@ public class StatsFragment extends ScreenFragment {
         total.addView(sub);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tl.topMargin = dp(16);
-        Neo.onFill(total);
+        // panggung gelap: teks terang, sama dengan panel di Binder
+        l.setTextColor(Neo.STAGE_MUTED);
+        n.setTextColor(Neo.STAGE_TEXT);
+        u.setTextColor(Neo.STAGE_TEXT);
+        sub.setTextColor(Neo.STAGE_MUTED);
         content.addView(total, tl);
 
         buildSold();
@@ -273,7 +277,7 @@ public class StatsFragment extends ScreenFragment {
             col.addView(val);
             View bar = new View(ctx());
             boolean last = i == m.length - 1;
-            bar.setBackground(Neo.flat(ctx(), last ? Neo.ACCENT : Neo.PAPER, 6));
+            bar.setBackground(Neo.flat(ctx(), last ? Neo.PRIMARY : Neo.PAPER, 6));
             int h = Math.max(dp(8), (int) (dp(90) * m[i] / (float) max));
             LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h);
             bl.topMargin = dp(3);

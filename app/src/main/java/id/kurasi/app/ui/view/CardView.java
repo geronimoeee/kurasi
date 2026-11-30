@@ -71,8 +71,8 @@ public class CardView extends View {
     protected void onMeasure(int widthSpec, int heightSpec) {
         int w = MeasureSpec.getSize(widthSpec);
         if (MeasureSpec.getMode(widthSpec) == MeasureSpec.UNSPECIFIED || w == 0) w = Neo.dp(getContext(), 300);
-        float ratio = compact ? CardRenderer.RATIO_COMPACT : CardRenderer.RATIO_FULL;
-        setMeasuredDimension(w, Math.round(w * ratio));
+        float h = compact ? CardRenderer.compactHeight(getContext(), w) : w * CardRenderer.RATIO_FULL;
+        setMeasuredDimension(w, Math.round(h));
     }
 
     @Override

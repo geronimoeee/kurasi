@@ -40,7 +40,7 @@ public class AchievementsActivity extends ScrollScreenActivity {
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(Neo.card(this, Neo.ACCENT, 22, 5));
+        box.setBackground(Neo.card(this, Neo.PRIMARY, 22, 5));
         box.setPadding(dp(16), dp(12), dp(21), dp(19));
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.BOTTOM);

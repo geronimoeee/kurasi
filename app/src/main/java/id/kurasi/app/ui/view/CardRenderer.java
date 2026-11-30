@@ -38,6 +38,8 @@ public final class CardRenderer {
         public Bitmap photo;
         /** True selama foto masih dibaca di thread latar, supaya tidak sempat digambar sebagai "tanpa foto". */
         public boolean photoLoading;
+        /** Versi buram foto untuk mengisi sisa bingkai, dibuat saat pertama kali dibutuhkan. */
+        private Bitmap blur, blurSource;
         /** Tiga kotak statistik: {label, nilai}. */
         public String[][] stats = new String[3][2];
         /** Baris rincian untuk sisi belakang: {label, nilai}. */
@@ -96,9 +98,8 @@ public final class CardRenderer {
         }
     }
 
-    /** Rasio tinggi/lebar kartu penuh dan kartu mini. */
+    /** Rasio tinggi/lebar kartu penuh. Tinggi kartu mini dihitung compactHeight(). */
     public static final float RATIO_FULL = 1.4f;
-    public static final float RATIO_COMPACT = 1.33f;
 
     private static TextPaint text(Context c, int kind, float size, int color) {
         TextPaint p = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -107,6 +108,22 @@ public final class CardRenderer {
         p.setColor(color);
         if (kind != 0) p.setLetterSpacing(0.03f);
         return p;
+    }
+
+    /** Ruang nama selalu setinggi dua baris, supaya bingkai foto semua kartu sama besar. */
+    private static float nameAreaHeight(TextPaint paint) {
+        return StaticLayout.Builder.obtain("A\nA", 0, 3, paint, 10_000)
+                .setLineSpacing(0, 0.95f).build().getHeight();
+    }
+
+    /** Tinggi kartu mini untuk lebar [w] supaya bingkai fotonya kotak. Ukurannya sama dengan yang dipakai draw(). */
+    public static float compactHeight(Context ctx, float w) {
+        float f = w / 170f;
+        float s = 4 * f, pad = 8 * f, gap = 8 * f;
+        float pillH = 10 * f * 2.1f;
+        float photoSide = w - s - 2 * pad;
+        float lower = nameAreaHeight(text(ctx, 0, 22 * f, Neo.ON_FILL)) + 14 * f;
+        return pad + pillH + gap + photoSide + gap + lower + pad + s;
     }
 
     public static Bitmap toBitmap(Context c, Data d, int widthPx) {
@@ -159,14 +176,15 @@ public final class CardRenderer {
         cv.drawText(tierLabel, fw - pad - pw + hs * 0.8f, cy + hs * 0.36f, pillText);
 
         // blok bawah: nama + (harga | statistik)
-        float nameSize = (compact ? 25 : 44) * f;
+        float nameSize = (compact ? 22 : 40) * f;
         TextPaint namePaint = text(ctx, 0, nameSize, Neo.ON_FILL);
         StaticLayout nameLayout = StaticLayout.Builder
                 .obtain(d.name.toUpperCase(Locale.ROOT), 0, d.name.length(), namePaint, Math.max(1, Math.round(fw - 2 * pad)))
                 .setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END)
                 .setLineSpacing(0, 0.95f).setAlignment(Layout.Alignment.ALIGN_NORMAL).build();
         float gap = (compact ? 8 : 12) * f;
-        float lowerH = nameLayout.getHeight();
+        float nameArea = nameAreaHeight(namePaint);
+        float lowerH = nameArea;
         float statH = 0;
         if (compact) {
             lowerH += 4 * f + (10 * f);
@@ -177,7 +195,7 @@ public final class CardRenderer {
         float photoTop = pad + pillH + gap;
         float photoBottom = fh - pad - lowerH - gap;
         RectF photo = new RectF(pad, photoTop, fw - pad, Math.max(photoTop + 20 * f, photoBottom));
-        drawPhoto(ctx, cv, photo, (compact ? 12 : 16) * f, (compact ? 2 : 2.5f) * f, f, d.photo, d.photoLoading);
+        drawPhoto(ctx, cv, photo, (compact ? 12 : 16) * f, (compact ? 2 : 2.5f) * f, f, d);
 
         // skor (hanya kartu penuh)
         if (!compact) drawScore(ctx, cv, photo, f, d.score);
@@ -187,7 +205,7 @@ public final class CardRenderer {
         cv.translate(pad, photo.bottom + gap);
         nameLayout.draw(cv);
         cv.restore();
-        float afterName = photo.bottom + gap + nameLayout.getHeight();
+        float afterName = photo.bottom + gap + nameArea;
 
         if (compact) {
             TextPaint price = text(ctx, 1, 10 * f, Neo.ON_FILL);
@@ -299,8 +317,25 @@ public final class CardRenderer {
         cv.drawText(ht, fw / 2 - hint.measureText(ht) / 2, fh - pad + 2 * f, hint);
     }
 
-    private static void drawPhoto(Context ctx, Canvas cv, RectF r, float radius, float stroke, float f, Bitmap photo,
-                                  boolean loading) {
+    /** Kecilkan bertahap sampai tinggal beberapa piksel; saat dibesarkan lagi hasilnya tampak buram. */
+    private static Bitmap soften(Bitmap source) {
+        Bitmap b = source;
+        while (Math.max(b.getWidth(), b.getHeight()) > 24) {
+            b = Bitmap.createScaledBitmap(b, Math.max(1, b.getWidth() / 2), Math.max(1, b.getHeight() / 2), true);
+        }
+        return b;
+    }
+
+    /** Kotak gambar yang berpusat di [r], diskalakan [scale] kali ukuran asli. */
+    private static RectF centered(RectF r, Bitmap b, float scale) {
+        float w = b.getWidth() * scale, h = b.getHeight() * scale;
+        return new RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2);
+    }
+
+    /** Foto ditampilkan utuh di dalam bingkai; sisa ruangnya diisi foto yang sama dalam keadaan buram. */
+    private static void drawPhoto(Context ctx, Canvas cv, RectF r, float radius, float stroke, float f, Data d) {
+        Bitmap photo = d.photo;
+        boolean loading = d.photoLoading;
         Path clip = new Path();
         clip.addRoundRect(r, radius, radius, Path.Direction.CW);
         cv.save();
@@ -310,11 +345,20 @@ public final class CardRenderer {
         cv.drawRect(r, p);
         if (photo != null) {
             float sx = r.width() / photo.getWidth(), sy = r.height() / photo.getHeight();
-            float sc = Math.max(sx, sy);
-            float dw = photo.getWidth() * sc, dh = photo.getHeight() * sc;
-            RectF dst = new RectF(r.centerX() - dw / 2, r.centerY() - dh / 2, r.centerX() + dw / 2, r.centerY() + dh / 2);
             Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            cv.drawBitmap(photo, null, dst, bp);
+            // bingkai tidak terisi penuh oleh foto utuh: gambar latar buramnya dulu
+            if (Math.abs(sx - sy) > 0.02f * Math.max(sx, sy)) {
+                if (d.blurSource != photo) {
+                    d.blur = soften(photo);
+                    d.blurSource = photo;
+                }
+                float cover = Math.max(r.width() / d.blur.getWidth(), r.height() / d.blur.getHeight()) * 1.15f;
+                cv.drawBitmap(d.blur, null, centered(r, d.blur, cover), bp);
+                Paint shade = new Paint();
+                shade.setColor(0x26000000);
+                cv.drawRect(r, shade);
+            }
+            cv.drawBitmap(photo, null, centered(r, photo, Math.min(sx, sy)), bp);
         } else if (!loading) {
             p.setColor(Neo.HATCH_B);
             p.setStyle(Paint.Style.STROKE);

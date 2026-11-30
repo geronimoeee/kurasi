@@ -44,6 +44,12 @@ public final class Neo {
     public static final int SKY = 0xFFAFCBFF;
     public static final int COMMON = 0xFFD9D9CF;
     public static final int HATCH_B = 0xFFECECE2;
+    // aksi utama dan panggung gelap, sama dengan res/values/colors.xml
+    public static final int PRIMARY = LAVENDER;
+    public static final int STAGE = 0xFF17161F;
+    public static final int STAGE_LINE = 0xFF4A4860;
+    public static final int STAGE_TEXT = 0xFFFBF6EC;
+    public static final int STAGE_MUTED = 0xFFC9C7D6;
 
     /**
      * Warna neon versi lama yang masih tersimpan di database atau cadangan dipetakan ke versi lembutnya.

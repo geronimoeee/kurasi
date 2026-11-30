@@ -228,7 +228,7 @@ public class ValueActivity extends BaseActivity {
         for (int i = from; i < vals.size(); i++) {
             View bar = new View(this);
             boolean last = i == vals.size() - 1;
-            bar.setBackground(Neo.flat(this, last ? Neo.ACCENT : Neo.COMMON, 6));
+            bar.setBackground(Neo.flat(this, last ? Neo.PRIMARY : Neo.COMMON, 6));
             int h = Math.max(dp(10), (int) (dp(60) * vals.get(i).value / (float) max));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, h, 1);
             if (i > from) lp.setMarginStart(dp(6));

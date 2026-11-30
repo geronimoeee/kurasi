@@ -11,6 +11,16 @@
     <color name="accent_on_ink">#FFC94D</color>
 
     <!-- Warna tetap -->
+    <!-- Aksi utama dan pilihan aktif (ungu muda, senada dengan foil ikon) -->
+    <color name="primary">#C3B1F5</color>
+    <!-- Panggung gelap (panel header, layar kunci), sewarna dengan latar ikon. Sama di mode terang dan gelap -->
+    <color name="stage">#17161F</color>
+    <color name="stage_line">#4A4860</color>
+    <color name="stage_text">#FBF6EC</color>
+    <color name="stage_muted">#C9C7D6</color>
+
+    <!-- Latar ikon aplikasi -->
+    <color name="launcher_bg">#17161F</color>
     <color name="onfill">#111112</color>
     <color name="accent">#FFC94D</color>
     <color name="cyan">#8FDCE6</color>

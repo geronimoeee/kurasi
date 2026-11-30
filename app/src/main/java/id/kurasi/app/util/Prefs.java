@@ -57,6 +57,15 @@ public final class Prefs {
         sp(c).edit().putBoolean("notif", on).apply();
     }
 
+    /** Nilai koleksi disamarkan di panel Binder (tombol mata). */
+    public static boolean hideValue(Context c) {
+        return sp(c).getBoolean("hide_value", false);
+    }
+
+    public static void setHideValue(Context c, boolean hide) {
+        sp(c).edit().putBoolean("hide_value", hide).apply();
+    }
+
     // ---- PIN
     public static boolean hasPin(Context c) {
         return !sp(c).getString("pin", "").isEmpty();

@@ -17,57 +17,53 @@ import java.util.List;
 import id.kurasi.app.R;
 import id.kurasi.app.util.Neo;
 
-/** Kolom pilihan: menampilkan nama filter dan nilainya. Saat diketuk, daftar pilihan turun ke bawah. */
+/** Satu tombol pilihan bergaris tipis. Saat diketuk, daftar pilihan turun ke bawah. */
 public class Dropdown extends LinearLayout {
     public interface OnPick {
         void pick(int index);
     }
 
-    private final TextView caption, value;
+    private final String title;
+    private final TextView value;
     private List<String> options;
     private int selected;
     private OnPick listener;
 
     public Dropdown(Context c, String title) {
         super(c);
-        setOrientation(VERTICAL);
-        setPadding(Neo.dp(c, 12), Neo.dp(c, 6), Neo.dp(c, 10), Neo.dp(c, 9));
-        setBackground(Neo.card(c, Neo.PAPER, 16, 3));
+        this.title = title;
+        setGravity(Gravity.CENTER_VERTICAL);
+        setPadding(Neo.dp(c, 14), 0, Neo.dp(c, 12), 0);
+        setBackgroundResource(R.drawable.bg_thin);
         setClickable(true);
         setFocusable(true);
 
-        caption = new TextView(c, null, 0, R.style.Neo_Label);
-        caption.setText(title);
-        addView(caption);
-
-        LinearLayout row = new LinearLayout(c);
-        row.setGravity(Gravity.CENTER_VERTICAL);
         value = new TextView(c, null, 0, R.style.Neo_Body);
         value.setTextSize(14);
         value.setSingleLine(true);
         value.setEllipsize(TextUtils.TruncateAt.END);
-        row.addView(value, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        addView(value, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         ImageView arrow = new ImageView(c);
         arrow.setImageResource(R.drawable.ic_chevron);
         arrow.setImageTintList(ColorStateList.valueOf(Neo.INK));
-        row.addView(arrow, new LayoutParams(Neo.dp(c, 18), Neo.dp(c, 18)));
-        addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        addView(arrow, new LayoutParams(Neo.dp(c, 18), Neo.dp(c, 18)));
 
         setOnClickListener(v -> open());
     }
 
-    public void set(List<String> newOptions, int index, OnPick l) {
+    /** [label] teks di tombol, boleh berbeda dari pilihan di daftar (misalnya ditambah jumlah kartu). */
+    public void set(List<String> newOptions, int index, String label, OnPick l) {
         options = newOptions;
         selected = Math.max(0, Math.min(index, newOptions.size() - 1));
         listener = l;
-        value.setText(options.get(selected));
-        setContentDescription(caption.getText() + ": " + options.get(selected));
+        value.setText(label);
+        setContentDescription(title + ": " + label);
     }
 
     private void open() {
         if (options == null) return;
         Context c = getContext();
-        // lebar daftar minimal selebar kolom, dan cukup untuk nama koleksi yang panjang
+        // lebar daftar minimal selebar tombol
         int width = Math.max(getWidth(), Neo.dp(c, 190));
 
         LinearLayout list = new LinearLayout(c);
@@ -94,7 +90,7 @@ public class Dropdown extends LinearLayout {
             item.setGravity(Gravity.CENTER_VERTICAL);
             item.setPadding(Neo.dp(c, 12), 0, Neo.dp(c, 12), 0);
             if (i == selected) {
-                item.setBackground(Neo.flat(c, Neo.ACCENT, 12));
+                item.setBackground(Neo.flat(c, Neo.PRIMARY, 12));
                 item.setTextColor(Neo.ON_FILL);
             }
             item.setOnClickListener(v -> {

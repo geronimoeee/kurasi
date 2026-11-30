@@ -46,6 +46,7 @@ public class GlassDock extends LinearLayout {
     private final Paint outline = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF pill = new RectF();
+    private final RectF lensBox = new RectF();
     private final Path clip = new Path();
     private Object blurNode; // RenderNode, disimpan sebagai Object supaya kelas ini aman dimuat di Android lama
 
@@ -59,19 +60,9 @@ public class GlassDock extends LinearLayout {
     };
 
     // ---- lensa tab yang bisa digeser (3 tab pertama; anak ke-4 adalah tombol tambah)
-    /** Dipanggil saat tab diketuk. */
+    /** Dipanggil saat tab diketuk, atau saat jari dilepas setelah menggeser lensa. */
     public interface OnTabSelected {
         void onSelected(int index);
-    }
-
-    /** Dipanggil saat lensa digeser dengan jari. Pager di belakangnya mengikuti jari secara langsung. */
-    public interface DragListener {
-        void onDragStart();
-
-        /** Perubahan posisi lensa dalam satuan tab (1.0 = satu tab ke kanan). */
-        void onDrag(float deltaIndex);
-
-        void onDragEnd(int targetIndex);
     }
 
     private static final int TABS = 3;
@@ -79,12 +70,11 @@ public class GlassDock extends LinearLayout {
     private final Paint lensRim = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int[] tabTint = new int[TABS];
     private OnTabSelected tapListener;
-    private DragListener dragListener;
     private float progress; // posisi lensa dalam satuan tab (0..2), diisi pager saat halaman bergeser
-    private float lensX = -1, lensScale = 1f, downX, lastIdx;
+    private float lensX = -1, lensScale = 1f, stretch, downX;
     private boolean dragging;
     private int lastNear = -1;
-    private ValueAnimator scaleAnim;
+    private ValueAnimator scaleAnim, settleAnim;
 
     public GlassDock(Context c) {
         this(c, null);
@@ -99,15 +89,51 @@ public class GlassDock extends LinearLayout {
         lensRim.setStyle(Paint.Style.STROKE);
     }
 
-    public void setListeners(OnTabSelected tap, DragListener drag) {
+    public void setListeners(OnTabSelected tap) {
         tapListener = tap;
-        dragListener = drag;
+    }
+
+    /** Luncurkan lensa dari posisinya sekarang ke tab tujuan, dengan sedikit membal. */
+    public void settle(int index) {
+        if (settleAnim != null) settleAnim.cancel();
+        if (getChildCount() <= TABS || getWidth() == 0 || lensX < 0) {
+            progress = index;
+            return;
+        }
+        final float from = lensX, to = tabCenter(index);
+        progress = index;
+        ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
+        a.setDuration(320);
+        a.setInterpolator(new OvershootInterpolator(1.1f));
+        a.addUpdateListener(v -> {
+            float t = (float) v.getAnimatedValue();
+            float next = from + (to - from) * t;
+            stretch = Math.min(0.35f, Math.abs(next - lensX) / dp(60));
+            lensX = next;
+            updateTints();
+            invalidate();
+        });
+        a.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (settleAnim != animation) return;
+                settleAnim = null;
+                stretch = 0;
+                lensX = xOf(progress);
+                updateTints();
+                invalidate();
+            }
+        });
+        settleAnim = a;
+        a.start();
     }
 
     /** Posisi lensa mengikuti pager: 0 = Binder, 1 = Scan, 2 = Statistik, dengan pecahan saat halaman bergeser. */
     public void setProgress(float p) {
+        // selama lensa digeser atau meluncur, posisinya diatur dock sendiri
+        if (dragging || settleAnim != null) return;
         progress = Math.max(0, Math.min(TABS - 1, p));
-        if (dragging || getChildCount() <= TABS || getWidth() == 0) return;
+        if (getChildCount() <= TABS || getWidth() == 0) return;
         lensX = xOf(progress);
         updateTints();
         invalidate();
@@ -137,7 +163,7 @@ public class GlassDock extends LinearLayout {
 
     /** Ikon tab yang sedang berada di bawah lensa memakai warna aksen, yang lain warna tinta. */
     private void updateTints() {
-        int accent = getContext().getColor(id.kurasi.app.R.color.accent_on_ink);
+        int accent = Neo.ON_FILL; // lensanya berwarna terang
         for (int i = 0; i < TABS; i++) {
             boolean under = Math.abs(lensX - tabCenter(i)) < dp(26);
             int color = under ? accent : Neo.INK;
@@ -153,7 +179,7 @@ public class GlassDock extends LinearLayout {
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);
-        if (!dragging && getChildCount() > TABS) {
+        if (!dragging && settleAnim == null && getChildCount() > TABS) {
             lensX = xOf(progress);
             updateTints();
         }
@@ -177,25 +203,25 @@ public class GlassDock extends LinearLayout {
             case MotionEvent.ACTION_MOVE:
                 if (!dragging && Math.abs(x - downX) > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
                     dragging = true;
-                    lensX = xOf(progress);
-                    lastIdx = idxOf(lensX);
+                    if (settleAnim != null) {
+                        ValueAnimator old = settleAnim;
+                        settleAnim = null;
+                        old.cancel();
+                    }
                     lastNear = nearest(lensX);
                     animateScale(1.18f);
                     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-                    if (dragListener != null) dragListener.onDragStart();
                 }
                 if (dragging) {
-                    lensX = Math.max(tabCenter(0), Math.min(tabCenter(TABS - 1), x));
-                    float idx = idxOf(lensX);
-                    float delta = idx - lastIdx;
-                    lastIdx = idx;
+                    float next = Math.max(tabCenter(0), Math.min(tabCenter(TABS - 1), x));
+                    // makin cepat digeser, lensa makin melar seperti tetesan
+                    stretch = Math.min(0.45f, Math.abs(next - lensX) / dp(36));
+                    lensX = next;
                     int near = nearest(lensX);
                     if (near != lastNear) {
                         lastNear = near;
                         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                     }
-                    // halaman di belakang ikut bergeser sebesar gerakan lensa
-                    if (dragListener != null) dragListener.onDrag(delta);
                     updateTints();
                     invalidate();
                 }
@@ -206,7 +232,8 @@ public class GlassDock extends LinearLayout {
                 if (dragging) {
                     dragging = false;
                     animateScale(1f);
-                    if (dragListener != null) dragListener.onDragEnd(up ? nearest(lensX) : Math.round(progress));
+                    int target = up ? nearest(lensX) : Math.round(progress);
+                    if (tapListener != null) tapListener.onSelected(target);
                 } else if (up && tapListener != null) {
                     tapListener.onSelected(nearest(x));
                 }
@@ -319,15 +346,25 @@ public class GlassDock extends LinearLayout {
         outline.setColor((0xD8 << 24) | (Neo.INK & 0x00FFFFFF));
         c.drawRoundRect(pill.left + dp(1), pill.top + dp(1), pill.right - dp(1), pill.bottom - dp(1), r, r, outline);
 
-        // lensa tab aktif: lingkaran tinta yang membesar sedikit saat digeser, tepinya diberi kilau tipis
+        // lensa tab aktif: tetesan kaca berwarna yang membesar dan melar saat digeser
         if (lensX >= 0 && getChildCount() > TABS) {
             float cy = pill.centerY();
             float rad = dp(23) * lensScale;
-            lens.setColor(Neo.INK);
-            c.drawCircle(lensX, cy, rad, lens);
-            lensRim.setStrokeWidth(dp(1.2f));
-            lensRim.setColor(darkTheme ? 0x66000000 : 0x66FFFFFF);
-            c.drawCircle(lensX, cy, rad - dp(1.6f), lensRim);
+            float rx = rad * (1 + stretch), ry = rad * (1 - stretch * 0.25f);
+            lensBox.set(lensX - rx, cy - ry, lensX + rx, cy + ry);
+            lens.setShader(null);
+            lens.setColor(dragging ? 0xB8C3B1F5 : 0xE6C3B1F5);
+            c.drawRoundRect(lensBox, ry, ry, lens);
+            lens.setShader(new LinearGradient(0, lensBox.top, 0, lensBox.centerY(),
+                    0xA0FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+            c.drawRoundRect(lensBox, ry, ry, lens);
+            lensRim.setStrokeWidth(dp(1.5f));
+            lensRim.setColor((0xCC << 24) | (Neo.INK & 0x00FFFFFF));
+            c.drawRoundRect(lensBox, ry, ry, lensRim);
+            lensBox.inset(dp(1.8f), dp(1.8f));
+            lensRim.setStrokeWidth(dp(1f));
+            lensRim.setColor(0x99FFFFFF);
+            c.drawRoundRect(lensBox, ry, ry, lensRim);
         }
     }
 
