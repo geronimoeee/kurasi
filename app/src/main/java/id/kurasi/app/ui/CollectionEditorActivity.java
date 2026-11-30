@@ -7,7 +7,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -22,6 +21,7 @@ import id.kurasi.app.data.Models.Collection;
 import id.kurasi.app.data.Models.FieldDef;
 import id.kurasi.app.data.Repo;
 import id.kurasi.app.data.Templates;
+import id.kurasi.app.ui.view.FlowLayout;
 import id.kurasi.app.util.Neo;
 
 /** Buat atau ubah koleksi: nama, warna, dan detail yang dicatat per item (tulisan, angka, tanggal, pilihan). */
@@ -59,9 +59,7 @@ public class CollectionEditorActivity extends ScrollScreenActivity {
 
         if (!editing) {
             content.addView(Ui.label(this, "Mulai dari template"));
-            HorizontalScrollView sv = new HorizontalScrollView(this);
-            sv.setHorizontalScrollBarEnabled(false);
-            LinearLayout row = new LinearLayout(this);
+            FlowLayout row = new FlowLayout(this);
             final List<TextView> chips = new ArrayList<>();
             List<String> keys = new ArrayList<>();
             keys.add("");
@@ -78,8 +76,7 @@ public class CollectionEditorActivity extends ScrollScreenActivity {
                 chips.add(c);
                 row.addView(c);
             }
-            sv.addView(row);
-            content.addView(sv);
+            content.addView(row);
         }
 
         content.addView(Ui.label(this, "Nama koleksi"));
@@ -92,7 +89,7 @@ public class CollectionEditorActivity extends ScrollScreenActivity {
         content.addView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
 
         content.addView(Ui.label(this, "Warna"));
-        LinearLayout sw = new LinearLayout(this);
+        FlowLayout sw = new FlowLayout(this);
         for (int color : Neo.PALETTE) {
             View v = new View(this);
             boolean sel = color == col.color;
@@ -102,16 +99,11 @@ public class CollectionEditorActivity extends ScrollScreenActivity {
                 refresh();
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(44), dp(44));
-            lp.setMarginEnd(dp(10));
+            lp.setMarginEnd(dp(8));
             sw.addView(v, lp);
         }
-        // dibungkus HorizontalScrollView supaya semua warna bisa dipilih di layar sempit
-        HorizontalScrollView swScroll = new HorizontalScrollView(this);
-        swScroll.setHorizontalScrollBarEnabled(false);
-        swScroll.setClipToPadding(false);
-        swScroll.setPadding(0, 0, 0, dp(6));
-        swScroll.addView(sw);
-        content.addView(swScroll);
+        sw.setPadding(0, 0, 0, dp(6));
+        content.addView(sw);
 
         content.addView(Ui.label(this, "Detail item · " + col.fields.size()));
         TextView detailHint = new TextView(this, null, 0, R.style.Neo_Body);
@@ -129,14 +121,27 @@ public class CollectionEditorActivity extends ScrollScreenActivity {
 
         content.addView(Ui.button(this, "Simpan koleksi", 0, v -> save()), Ui.fullWidth(this, 58, 22));
         if (editing) {
-            content.addView(Ui.button(this, "Hapus koleksi", 2, v -> new NeoSheet(this, "Hapus koleksi?")
-                    .addButton("Ya, hapus koleksi dan semua itemnya", 2, () -> {
-                        Repo.get(this).deleteCollection(col.id);
-                        finish();
-                    })
-                    .addButton("Batal", 1, null)
-                    .show()), Ui.fullWidth(this, 54, 12));
+            content.addView(Ui.button(this, "Hapus koleksi", 2, v -> confirmDelete()), Ui.fullWidth(this, 54, 12));
         }
+    }
+
+    /** Sebutkan berapa item yang ikut hilang sebelum koleksi benar-benar dihapus. */
+    private void confirmDelete() {
+        Repo repo = Repo.get(this);
+        int count = repo.items(col.id, null, null).size();
+        NeoSheet sheet = new NeoSheet(this, "Hapus koleksi?");
+        TextView warning = new TextView(this, null, 0, R.style.Neo_Body);
+        warning.setText(count == 0 ? "Koleksi ini belum berisi item."
+                : count + " item di koleksi ini ikut terhapus permanen, termasuk wishlist, riwayat nilai, dan "
+                + "riwayat pinjamnya.");
+        warning.setTextSize(14);
+        sheet.body().addView(warning);
+        sheet.addButton(count == 0 ? "Ya, hapus koleksi" : "Ya, hapus beserta " + count + " item", 2, () -> {
+                    repo.deleteCollection(col.id);
+                    finish();
+                })
+                .addButton("Batal", 1, null)
+                .show();
     }
 
     /** Ringkasan isian saat ini, untuk mengetahui apakah ada perubahan yang belum disimpan. */
@@ -207,9 +212,10 @@ public class CollectionEditorActivity extends ScrollScreenActivity {
         typeLabel.setPadding(dp(2), dp(10), 0, 0);
         box.addView(typeLabel);
 
-        HorizontalScrollView sv = new HorizontalScrollView(this);
-        sv.setHorizontalScrollBarEnabled(false);
+        // empat jenis disusun dua per baris, sama lebar
         LinearLayout types = new LinearLayout(this);
+        types.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout typeRow = null;
         final List<TextView> chips = new ArrayList<>();
         for (int i = 0; i < TYPES.length; i++) {
             final int idx = i;
@@ -219,12 +225,21 @@ public class CollectionEditorActivity extends ScrollScreenActivity {
                 refresh();
             });
             chips.add(c);
-            types.addView(c);
+            if (i % 2 == 0) {
+                typeRow = new LinearLayout(this);
+                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                if (i > 0) rowParams.topMargin = dp(8);
+                types.addView(typeRow, rowParams);
+            }
+            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            if (i % 2 == 1) chipParams.setMarginStart(dp(8));
+            typeRow.addView(c, chipParams);
         }
-        sv.addView(types);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sl.topMargin = dp(4);
-        box.addView(sv, sl);
+        box.addView(types, sl);
 
         // penjelasan singkat sesuai jenis yang dipilih
         TextView typeHint = new TextView(this, null, 0, R.style.Neo_Body);

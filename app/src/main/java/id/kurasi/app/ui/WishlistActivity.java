@@ -83,9 +83,9 @@ public class WishlistActivity extends ScrollScreenActivity {
         img.setPadding(dp(2), dp(2), dp(2), dp(2));
         Bitmap b = ImageStore.load(it.photo, 300);
         if (b != null) {
-            img.setImageBitmap(b);
+            img.setScaleType(ImageView.ScaleType.FIT_XY);
             img.setImageTintList(null);
-            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            img.setImageDrawable(id.kurasi.app.ui.view.PhotoFit.drawable(b, dp(10)));
         } else {
             img.setImageResource(R.drawable.ic_image);
             img.setImageTintList(android.content.res.ColorStateList.valueOf(Neo.INK));

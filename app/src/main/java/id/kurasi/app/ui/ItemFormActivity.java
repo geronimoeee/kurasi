@@ -16,7 +16,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.widget.EditText;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -46,6 +45,8 @@ import id.kurasi.app.data.Repo;
 import id.kurasi.app.notify.Notifier;
 import id.kurasi.app.ui.view.CardRenderer;
 import id.kurasi.app.ui.view.CardView;
+import id.kurasi.app.ui.view.FlowLayout;
+import id.kurasi.app.ui.view.PhotoFit;
 import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.ImageStore;
 import id.kurasi.app.util.Neo;
@@ -63,6 +64,7 @@ public class ItemFormActivity extends BaseActivity {
     private TextView tierCaption;
     private EditText etName, etPrice, etTarget, etNote, etSold;
     private ImageView thumb;
+    private View removePhoto;
     private final Map<Long, Supplier<String>> getters = new HashMap<>();
     private File pendingCamera;
     private String initialSig;
@@ -232,18 +234,6 @@ public class ItemFormActivity extends BaseActivity {
         });
         photoRow.addView(thumb, new LinearLayout.LayoutParams(dp(76), dp(76)));
         updateThumb();
-        // ketuk foto untuk menghapusnya
-        thumb.setOnClickListener(v -> {
-            if (item.photo == null || item.photo.isEmpty()) return;
-            new NeoSheet(this, "Foto item")
-                    .addButton("Hapus foto", 2, () -> {
-                        item.photo = "";
-                        updateThumb();
-                        updatePreview();
-                    })
-                    .addButton("Batal", 1, null)
-                    .show();
-        });
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, dp(52), 1);
         bl.setMarginStart(dp(12));
         photoRow.addView(Ui.button(this, "Kamera", 1, v -> openCamera()), bl);
@@ -252,6 +242,13 @@ public class ItemFormActivity extends BaseActivity {
         photoRow.addView(Ui.button(this, "Galeri", 1, v -> pickPhoto.launch(new PickVisualMediaRequest.Builder()
                 .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE).build())), bl2);
         form.addView(photoRow);
+        removePhoto = Ui.button(this, "Hapus foto", 1, v -> {
+            item.photo = "";
+            updateThumb();
+            updatePreview();
+        });
+        form.addView(removePhoto, Ui.fullWidth(this, 50, 10));
+        removePhoto.setVisibility(item.photo == null || item.photo.isEmpty() ? View.GONE : View.VISIBLE);
 
         // Nama + harga
         form.addView(Ui.label(this, "Nama"));
@@ -421,11 +418,7 @@ public class ItemFormActivity extends BaseActivity {
 
     /** Barisan chip, pilih satu. Jika allowClear, klik chip terpilih akan membatalkan pilihan (-1). */
     private View chipGroup(List<String> labels, int selected, boolean allowClear, Consumer<Integer> onPick) {
-        HorizontalScrollView sv = new HorizontalScrollView(this);
-        sv.setHorizontalScrollBarEnabled(false);
-        sv.setClipToPadding(false);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        FlowLayout row = new FlowLayout(this);
         final List<TextView> chips = new ArrayList<>();
         final int[] cur = {selected};
         for (int i = 0; i < labels.size(); i++) {
@@ -440,8 +433,7 @@ public class ItemFormActivity extends BaseActivity {
             chips.add(c);
             row.addView(c);
         }
-        sv.addView(row);
-        return sv;
+        return row;
     }
 
     // ============================================================ DATA
@@ -516,14 +508,15 @@ public class ItemFormActivity extends BaseActivity {
     private void updateThumb() {
         Bitmap b = ImageStore.load(item.photo, 300);
         if (b != null) {
-            thumb.setImageBitmap(b);
+            thumb.setScaleType(ImageView.ScaleType.FIT_XY);
             thumb.setImageTintList(null);
+            thumb.setImageDrawable(PhotoFit.drawable(b, dp(11)));
         } else {
+            thumb.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             thumb.setImageResource(R.drawable.ic_image);
             thumb.setImageTintList(android.content.res.ColorStateList.valueOf(Neo.INK));
         }
-        if (b == null) thumb.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        else thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        if (removePhoto != null) removePhoto.setVisibility(b != null ? View.VISIBLE : View.GONE);
     }
 
     // Membaca, memperkecil, dan menyimpan foto itu berat, jadi dikerjakan di thread terpisah.

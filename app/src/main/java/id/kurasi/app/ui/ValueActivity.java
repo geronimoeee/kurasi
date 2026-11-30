@@ -144,27 +144,8 @@ public class ValueActivity extends BaseActivity {
     private void build() {
         content.removeAllViews();
 
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView back = new ImageView(this, null, 0, R.style.Neo_IconButton);
-        back.setImageResource(R.drawable.ic_back);
-        back.setContentDescription("Kembali");
-        back.setOnClickListener(v -> finish());
-        head.addView(back, new LinearLayout.LayoutParams(dp(46), dp(46)));
-        LinearLayout titles = new LinearLayout(this);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        TextView sub = new TextView(this, null, 0, R.style.Neo_Label);
-        sub.setText(item.code + " · " + item.name.toUpperCase(java.util.Locale.ROOT));
-        sub.setSingleLine(true);
-        TextView t = new TextView(this, null, 0, R.style.Neo_Title);
-        t.setText("NILAI DAN NOTA");
-        t.setTextSize(34);
-        titles.addView(sub);
-        titles.addView(t);
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        tl.setMarginStart(dp(14));
-        head.addView(titles, tl);
-        content.addView(head);
+        content.addView(Ui.header(this, "Nilai dan nota",
+                item.code + " · " + item.name.toUpperCase(java.util.Locale.ROOT), this::finish));
 
         buildValue();
         buildReceipt();

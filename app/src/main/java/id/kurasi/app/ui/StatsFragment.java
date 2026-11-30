@@ -362,7 +362,9 @@ public class StatsFragment extends ScreenFragment {
         try {
             int[] t = repo.tierCounts();
             Bitmap bmp = StatsCard.build(ctx(), owned, spend, value, repo.spendByCollection(),
-                    t[Rarity.LEGENDARY.ordinal()], t[Rarity.EPIC.ordinal()], t[Rarity.RARE.ordinal()]);
+                    t[Rarity.LEGENDARY.ordinal()], t[Rarity.EPIC.ordinal()], t[Rarity.RARE.ordinal()],
+                    Prefs.hideValue(ctx()));
+            if (Prefs.hideValue(ctx())) toast("Angka rupiah disembunyikan, mengikuti tombol mata di Binder");
             File dir = new File(getCacheDir(), "share");
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();

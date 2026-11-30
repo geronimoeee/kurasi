@@ -110,8 +110,7 @@ public class LabelActivity extends BaseActivity {
     }
 
     private View row(String[] labels, int selected, Pick pick) {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
+        id.kurasi.app.ui.view.FlowLayout r = new id.kurasi.app.ui.view.FlowLayout(this);
         final List<TextView> chips = new ArrayList<>();
         for (int i = 0; i < labels.length; i++) {
             final int idx = i;

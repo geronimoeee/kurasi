@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg"
@@ -26,34 +27,46 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:background="@drawable/bg_stage"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:padding="12dp">
 
                 <ImageView
                     android:id="@+id/btnBack"
                     android:layout_width="46dp"
                     android:layout_height="46dp"
+                    android:background="@drawable/bg_stage_button"
                     android:contentDescription="Kembali"
+                    android:padding="12dp"
                     android:src="@drawable/ic_back"
-                    style="@style/Neo.IconButton" />
+                    app:tint="@color/stage_text" />
 
                 <TextView
                     android:id="@+id/title"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="14dp"
+                    android:layout_height="42dp"
+                    android:layout_marginStart="12dp"
                     android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:maxLines="1"
                     android:text="ITEM BARU"
-                    style="@style/Neo.Title" />
+                    android:textColor="@color/stage_text"
+                    app:autoSizeMaxTextSize="34sp"
+                    app:autoSizeMinTextSize="18sp"
+                    app:autoSizeTextType="uniform"
+                    style="@style/Neo.Display" />
 
                 <ImageView
                     android:id="@+id/btnDelete"
                     android:layout_width="46dp"
                     android:layout_height="46dp"
+                    android:background="@drawable/bg_stage_button"
                     android:contentDescription="Hapus"
+                    android:padding="12dp"
                     android:src="@drawable/ic_trash"
                     android:visibility="gone"
-                    style="@style/Neo.IconButton" />
+                    app:tint="@color/stage_text" />
             </LinearLayout>
 
             <id.kurasi.app.ui.view.CardView

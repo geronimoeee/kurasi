@@ -317,21 +317,6 @@ public final class CardRenderer {
         cv.drawText(ht, fw / 2 - hint.measureText(ht) / 2, fh - pad + 2 * f, hint);
     }
 
-    /** Kecilkan bertahap sampai tinggal beberapa piksel; saat dibesarkan lagi hasilnya tampak buram. */
-    private static Bitmap soften(Bitmap source) {
-        Bitmap b = source;
-        while (Math.max(b.getWidth(), b.getHeight()) > 24) {
-            b = Bitmap.createScaledBitmap(b, Math.max(1, b.getWidth() / 2), Math.max(1, b.getHeight() / 2), true);
-        }
-        return b;
-    }
-
-    /** Kotak gambar yang berpusat di [r], diskalakan [scale] kali ukuran asli. */
-    private static RectF centered(RectF r, Bitmap b, float scale) {
-        float w = b.getWidth() * scale, h = b.getHeight() * scale;
-        return new RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2);
-    }
-
     /** Foto ditampilkan utuh di dalam bingkai; sisa ruangnya diisi foto yang sama dalam keadaan buram. */
     private static void drawPhoto(Context ctx, Canvas cv, RectF r, float radius, float stroke, float f, Data d) {
         Bitmap photo = d.photo;
@@ -344,21 +329,15 @@ public final class CardRenderer {
         p.setColor(Neo.WHITE);
         cv.drawRect(r, p);
         if (photo != null) {
-            float sx = r.width() / photo.getWidth(), sy = r.height() / photo.getHeight();
-            Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            // bingkai tidak terisi penuh oleh foto utuh: gambar latar buramnya dulu
-            if (Math.abs(sx - sy) > 0.02f * Math.max(sx, sy)) {
+            Bitmap soft = null;
+            if (PhotoFit.needsBackdrop(r, photo)) {
                 if (d.blurSource != photo) {
-                    d.blur = soften(photo);
+                    d.blur = PhotoFit.soften(photo);
                     d.blurSource = photo;
                 }
-                float cover = Math.max(r.width() / d.blur.getWidth(), r.height() / d.blur.getHeight()) * 1.15f;
-                cv.drawBitmap(d.blur, null, centered(r, d.blur, cover), bp);
-                Paint shade = new Paint();
-                shade.setColor(0x26000000);
-                cv.drawRect(r, shade);
+                soft = d.blur;
             }
-            cv.drawBitmap(photo, null, centered(r, photo, Math.min(sx, sy)), bp);
+            PhotoFit.draw(cv, r, photo, soft);
         } else if (!loading) {
             p.setColor(Neo.HATCH_B);
             p.setStyle(Paint.Style.STROKE);
@@ -390,15 +369,15 @@ public final class CardRenderer {
         p.setColor(Neo.ON_FILL);
         cv.drawRoundRect(new RectF(box.left + 3 * f, box.top + 3 * f, box.right + 3 * f, box.bottom + 3 * f),
                 14 * f, 14 * f, p);
-        p.setColor(Neo.ORANGE);
+        p.setColor(Neo.STAGE);
         cv.drawRoundRect(box, 14 * f, 14 * f, p);
         p.setStyle(Paint.Style.STROKE);
         p.setColor(Neo.ON_FILL);
         p.setStrokeWidth(2.5f * f);
         cv.drawRoundRect(box, 14 * f, 14 * f, p);
-        TextPaint lab = text(ctx, 1, 10 * f, Neo.ON_FILL);
+        TextPaint lab = text(ctx, 1, 10 * f, Neo.STAGE_MUTED);
         cv.drawText("SKOR", box.left + 12 * f, cy + 4 * f, lab);
-        TextPaint num = text(ctx, 0, 44 * f, Neo.ON_FILL);
+        TextPaint num = text(ctx, 0, 44 * f, Neo.STAGE_TEXT);
         String sc = String.valueOf(score);
         cv.drawText(sc, box.right - 12 * f - num.measureText(sc), cy + 16 * f, num);
         cv.restore();

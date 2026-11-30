@@ -62,8 +62,7 @@ public final class LoanSheet {
 
         body.addView(Ui.label(a, "Kembali dalam"));
         final int[] days = {7};
-        LinearLayout row = new LinearLayout(a);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        id.kurasi.app.ui.view.FlowLayout row = new id.kurasi.app.ui.view.FlowLayout(a);
         final int[] opts = {3, 7, 14};
         final String[] names = {"3 hari", "1 minggu", "2 minggu"};
         final List<TextView> chips = new ArrayList<>();

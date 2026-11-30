@@ -1,14 +1,10 @@
 package id.kurasi.app.ui;
 
 import android.os.Bundle;
-import android.view.Gravity;
 import android.view.ViewGroup;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.TextView;
 
-import id.kurasi.app.R;
 import id.kurasi.app.util.Neo;
 
 /**
@@ -44,19 +40,7 @@ public abstract class ScrollScreenActivity extends BaseActivity {
     /** Bangun ulang seluruh isi layar (header + build()). */
     protected void rebuild() {
         content.removeAllViews();
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView back = new ImageView(this, null, 0, R.style.Neo_IconButton);
-        back.setImageResource(R.drawable.ic_back);
-        back.setContentDescription("Kembali");
-        back.setOnClickListener(v -> onBackTapped());
-        head.addView(back, new LinearLayout.LayoutParams(dp(46), dp(46)));
-        TextView t = new TextView(this, null, 0, R.style.Neo_Title);
-        t.setText(screenTitle().toUpperCase(java.util.Locale.ROOT));
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        tl.setMarginStart(dp(14));
-        head.addView(t, tl);
-        content.addView(head);
+        content.addView(Ui.header(this, screenTitle(), null, this::onBackTapped));
         build();
     }
 
