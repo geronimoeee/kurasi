@@ -52,6 +52,7 @@ public class ReminderWorker extends Worker {
     @Override
     public Result doWork() {
         Context c = getApplicationContext();
+        Repo.get(c).refreshScores();
         KurasiWidget.refresh(c);
         if (!Prefs.notificationsOn(c)) return Result.success();
         Repo repo = Repo.get(c);

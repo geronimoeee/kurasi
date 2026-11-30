@@ -109,6 +109,28 @@ public class ValueActivity extends BaseActivity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        keepStore();
+    }
+
+    /** Nama toko yang sedang diketik ikut disimpan, supaya tidak hilang saat layar ditutup atau dibangun ulang. */
+    private void keepStore() {
+        if (etStore == null || item == null) return;
+        String typed = etStore.getText().toString().trim();
+        if (typed.equals(item.store)) return;
+        item.store = typed;
+        repo.saveItem(item);
+    }
+
+    private void confirm(String title, String yes, Runnable action) {
+        new NeoSheet(this, title)
+                .addButton(yes, 2, action)
+                .addButton("Batal", 1, null)
+                .show();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         item = repo.item(getIntent().getLongExtra("id", 0));
@@ -222,6 +244,16 @@ public class ValueActivity extends BaseActivity {
         bl.topMargin = dp(18);
         content.addView(box, bl);
         content.addView(Ui.button(this, "+ Catat nilai baru", 1, v -> valueSheet()), Ui.fullWidth(this, 54, 16));
+        if (vals.size() > 1) {
+            ValueRecord last = vals.get(vals.size() - 1);
+            content.addView(Ui.button(this, "Hapus catatan terakhir", 1, v ->
+                    confirm("Hapus catatan " + Fmt.rp(last.value) + "?", "Ya, hapus catatan", () -> {
+                        keepStore();
+                        repo.deleteLastValue(item.id);
+                        item = repo.item(item.id);
+                        build();
+                    })), Ui.fullWidth(this, 54, 12));
+        }
     }
 
     private void valueSheet() {
@@ -239,6 +271,7 @@ public class ValueActivity extends BaseActivity {
                 e.setError("Isi nilainya");
                 return;
             }
+            keepStore();
             repo.addValue(item.id, val, System.currentTimeMillis());
             s.dismiss();
             item = repo.item(item.id);
@@ -302,6 +335,11 @@ public class ValueActivity extends BaseActivity {
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         bl.topMargin = dp(12);
         box.addView(btns, bl);
+        if (b != null) {
+            box.addView(Ui.button(this, "Hapus foto nota", 1, v ->
+                            confirm("Hapus foto nota?", "Ya, hapus foto", () -> setReceipt(""))),
+                    Ui.fullWidth(this, 50, 12));
+        }
         content.addView(box);
     }
 
@@ -384,6 +422,16 @@ public class ValueActivity extends BaseActivity {
                 build();
             }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show();
         }), Ui.fullWidth(this, 54, 12));
+
+        if (set) {
+            content.addView(Ui.button(this, "Hapus garansi", 1, v ->
+                    confirm("Hapus garansi?", "Ya, hapus garansi", () -> {
+                        keepStore();
+                        item.warrantyUntil = 0;
+                        repo.saveItem(item);
+                        build();
+                    })), Ui.fullWidth(this, 54, 12));
+        }
 
         TextView note = new TextView(this, null, 0, R.style.Neo_Label);
         note.setText("PENGINGAT OTOMATIS 30 HARI SEBELUM GARANSI HABIS (JIKA NOTIFIKASI AKTIF)");

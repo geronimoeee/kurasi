@@ -15,13 +15,17 @@ public class KurasiApp extends Application {
         super.onCreate();
         applyTheme(Prefs.themeMode(this));
         ReminderWorker.schedule(this);
-        removeOrphanPhotos();
+        tidyUp();
     }
 
-    /** Buang berkas foto yang sudah tidak dipakai item mana pun dan berumur lebih dari sehari. */
-    private void removeOrphanPhotos() {
+    /**
+     * Perawatan di thread latar: perbarui skor kartu (lama dimiliki bertambah), lalu buang berkas foto yang sudah
+     * tidak dipakai item mana pun dan berumur lebih dari sehari.
+     */
+    private void tidyUp() {
         new Thread(() -> {
             try {
+                Repo.get(this).refreshScores();
                 ImageStore.removeOrphans(this, Repo.get(this).photoPaths(), 24L * 3600 * 1000);
             } catch (RuntimeException ignored) {
                 // daftar foto gagal dibaca: jangan hapus apa pun, coba lagi saat aplikasi dibuka berikutnya

@@ -17,6 +17,7 @@ import java.io.FileOutputStream;
 import java.util.List;
 
 import id.kurasi.app.R;
+import id.kurasi.app.data.Models;
 import id.kurasi.app.data.Models.Collection;
 import id.kurasi.app.data.Models.FieldDef;
 import id.kurasi.app.data.Models.Item;
@@ -72,7 +73,10 @@ public class CardActivity extends BaseActivity {
         ((TextView) findViewById(R.id.codePill)).setText("KARTU " + item.code);
         card.setCompact(false);
         card.setData(CardRenderer.Data.from(this, item, col));
-        ((TextView) findViewById(R.id.btnLoan)).setText(item.loaned ? "KEMBALIKAN" : "PINJAMKAN");
+        TextView loanButton = findViewById(R.id.btnLoan);
+        loanButton.setText(item.loaned ? "KEMBALIKAN" : "PINJAMKAN");
+        // barang terjual atau wishlist tidak ada di tangan, jadi tidak bisa dipinjamkan
+        loanButton.setVisibility(item.loaned || Models.S_OWNED.equals(item.status) ? View.VISIBLE : View.GONE);
         buildPanels();
     }
 

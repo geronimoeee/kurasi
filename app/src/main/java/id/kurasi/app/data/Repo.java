@@ -439,17 +439,65 @@ public final class Repo {
         d.beginTransaction();
         try {
             insertValue(d, itemId, value, at);
-            Item it = item(itemId);
-            if (it != null) {
-                ContentValues v = new ContentValues();
-                v.put("value", value);
-                v.put("score", Rarity.withOverride(Rarity.score(value, it.condition, it.acquiredAt), it.tierOverride));
-                d.update("items", v, "_id=?", new String[]{"" + itemId});
+            applyValue(d, itemId, value);
+            d.setTransactionSuccessful();
+        } finally {
+            d.endTransaction();
+        }
+    }
+
+    /** Hapus catatan nilai paling baru (misalnya salah ketik). Catatan satu-satunya tidak dihapus. */
+    public void deleteLastValue(long itemId) {
+        SQLiteDatabase d = w();
+        d.beginTransaction();
+        try {
+            if (countValues(d, itemId) > 1) {
+                d.execSQL("DELETE FROM value_history WHERE _id=(SELECT _id FROM value_history WHERE item_id=? "
+                        + "ORDER BY at DESC, _id DESC LIMIT 1)", new Object[]{itemId});
+                List<ValueRecord> left = values(itemId);
+                applyValue(d, itemId, left.get(left.size() - 1).value);
             }
             d.setTransactionSuccessful();
         } finally {
             d.endTransaction();
         }
+    }
+
+    /** Pasang nilai sekarang pada item dan hitung ulang skornya. */
+    private void applyValue(SQLiteDatabase d, long itemId, long value) {
+        Item it = item(itemId);
+        if (it == null) return;
+        ContentValues v = new ContentValues();
+        v.put("value", value);
+        v.put("score", Rarity.withOverride(Rarity.score(value, it.condition, it.acquiredAt), it.tierOverride));
+        d.update("items", v, "_id=?", new String[]{"" + itemId});
+    }
+
+    /**
+     * Hitung ulang skor barang yang masih dimiliki, karena lama dimiliki ikut dihitung dan terus bertambah.
+     * Mengembalikan jumlah item yang skornya berubah.
+     */
+    public int refreshScores() {
+        SQLiteDatabase d = w();
+        int changed = 0;
+        d.beginTransaction();
+        try {
+            try (Cursor c = d.rawQuery("SELECT _id, value, condition, acquired_at, tier_override, score FROM items "
+                    + "WHERE status='OWNED'", null)) {
+                while (c.moveToNext()) {
+                    int score = Rarity.withOverride(Rarity.score(c.getLong(1), c.getString(2), c.getLong(3)), c.getInt(4));
+                    if (score == c.getInt(5)) continue;
+                    ContentValues v = new ContentValues();
+                    v.put("score", score);
+                    d.update("items", v, "_id=?", new String[]{"" + c.getLong(0)});
+                    changed++;
+                }
+            }
+            d.setTransactionSuccessful();
+        } finally {
+            d.endTransaction();
+        }
+        return changed;
     }
 
     public List<ValueRecord> values(long itemId) {

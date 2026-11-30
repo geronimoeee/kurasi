@@ -19,6 +19,7 @@ import com.journeyapps.barcodescanner.BarcodeCallback;
 import com.journeyapps.barcodescanner.DecoratedBarcodeView;
 
 import id.kurasi.app.R;
+import id.kurasi.app.data.Models;
 import id.kurasi.app.data.Models.Item;
 import id.kurasi.app.data.Models.Loan;
 import id.kurasi.app.data.Repo;
@@ -104,20 +105,23 @@ public class ScanFragment extends ScreenFragment {
         NeoSheet s = new NeoSheet(ctx(), it.name);
         LinearLayout body = s.body();
         TextView t = new TextView(ctx(), null, 0, R.style.Neo_Mono);
+        boolean owned = Models.S_OWNED.equals(it.status);
         String status = active != null ? "DIPINJAM " + active.borrower.toUpperCase(java.util.Locale.ROOT) + " · KEMBALI " + Fmt.date(active.dueAt).toUpperCase(java.util.Locale.ROOT)
-                : "DIMILIKI · DI RAK";
+                : owned ? "DIMILIKI · DI RAK" : Models.S_SOLD.equals(it.status) ? "SUDAH TERJUAL" : "MASIH DI WISHLIST";
         t.setText(it.code + " · " + Rarity.of(it.score).label + "\n" + status);
         body.addView(t);
         keepBusy = false;
-        s.addButton(active != null ? "Tandai sudah kembali" : "Pinjamkan", 0, () -> {
-            // pemindai tetap berhenti sampai sheet peminjaman ditutup, supaya QR yang sama
-            // tidak terbaca lagi dan membuka sheet kedua
-            keepBusy = true;
-            LoanSheet.show(requireActivity(), it, null).onDismiss(() -> {
-                busy = false;
-                if (isAdded() && isResumed()) scanner.resume();
+        if (active != null || owned) {
+            s.addButton(active != null ? "Tandai sudah kembali" : "Pinjamkan", 0, () -> {
+                // pemindai tetap berhenti sampai sheet peminjaman ditutup, supaya QR yang sama
+                // tidak terbaca lagi dan membuka sheet kedua
+                keepBusy = true;
+                LoanSheet.show(requireActivity(), it, null).onDismiss(() -> {
+                    busy = false;
+                    if (isAdded() && isResumed()) scanner.resume();
+                });
             });
-        });
+        }
         s.addButton("Buka kartu", 1, () ->
                 startActivity(new Intent(ctx(), CardActivity.class).putExtra("id", it.id)));
         s.onDismiss(() -> {

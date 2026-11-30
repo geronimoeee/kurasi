@@ -299,7 +299,7 @@ public class ItemFormActivity extends BaseActivity {
         // Tanggal beli
         if (!wish) {
             form.addView(Ui.label(this, "Tanggal beli"));
-            form.addView(dateButton(item.acquiredAt, ms -> {
+            form.addView(dateButton(item.acquiredAt, true, ms -> {
                 item.acquiredAt = ms;
                 updatePreview();
             }));
@@ -382,7 +382,7 @@ public class ItemFormActivity extends BaseActivity {
                 } catch (NumberFormatException ignored) {
                 }
                 final long[] holder = {ms};
-                form.addView(dateButton(ms, v -> {
+                form.addView(dateButton(ms, false, v -> {
                     holder[0] = v;
                     updatePreview();
                 }));
@@ -398,19 +398,22 @@ public class ItemFormActivity extends BaseActivity {
         }
     }
 
-    private View dateButton(long ms, Consumer<Long> onPick) {
+    /** [pastOnly] untuk tanggal yang tidak mungkin di masa depan, seperti tanggal beli. */
+    private View dateButton(long ms, boolean pastOnly, Consumer<Long> onPick) {
         TextView t = new TextView(this, null, 0, R.style.Neo_Input);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setText(ms > 0 ? Fmt.date(ms) : "Pilih tanggal");
         t.setOnClickListener(v -> {
             Calendar c = Calendar.getInstance();
             if (ms > 0) c.setTimeInMillis(ms);
-            new DatePickerDialog(this, (dp, y, m, d) -> {
+            DatePickerDialog picker = new DatePickerDialog(this, (dp, y, m, d) -> {
                 Calendar x = Calendar.getInstance();
                 x.set(y, m, d, 12, 0, 0);
                 t.setText(Fmt.date(x.getTimeInMillis()));
                 onPick.accept(x.getTimeInMillis());
-            }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show();
+            }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH));
+            if (pastOnly) picker.getDatePicker().setMaxDate(System.currentTimeMillis());
+            picker.show();
         });
         t.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
         return t;
