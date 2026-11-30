@@ -119,6 +119,23 @@ public final class Prefs {
         sp(c).edit().putBoolean("n_" + key, true).apply();
     }
 
+    /** Waktu data terakhir dicadangkan atau dipulihkan, 0 = belum pernah. */
+    public static long lastBackup(Context c) {
+        return sp(c).getLong("backup_at", 0);
+    }
+
+    public static void setLastBackup(Context c, long at) {
+        sp(c).edit().putLong("backup_at", at).apply();
+    }
+
+    public static long lastBackupReminder(Context c) {
+        return sp(c).getLong("backup_reminded_at", 0);
+    }
+
+    public static void setLastBackupReminder(Context c, long at) {
+        sp(c).edit().putLong("backup_reminded_at", at).apply();
+    }
+
     private static String hash(String pin) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");

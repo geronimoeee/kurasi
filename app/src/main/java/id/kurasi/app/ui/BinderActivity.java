@@ -22,6 +22,12 @@ public class BinderActivity extends BaseActivity {
     public static final String EXTRA_UPDATE = "update";
 
     private ViewPager2 pager;
+    private static int open;
+
+    /** True kalau layar utama sedang ada di tumpukan layar. */
+    static boolean isOpen() {
+        return open > 0;
+    }
 
     private final androidx.activity.result.ActivityResultLauncher<String> askNotif = registerForActivityResult(
             new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(), granted -> {
@@ -30,6 +36,7 @@ public class BinderActivity extends BaseActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        open++;
         setContentView(R.layout.activity_home);
 
         pager = findViewById(R.id.pager);
@@ -70,6 +77,12 @@ public class BinderActivity extends BaseActivity {
                 else finish();
             }
         });
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        open--;
     }
 
     @Override

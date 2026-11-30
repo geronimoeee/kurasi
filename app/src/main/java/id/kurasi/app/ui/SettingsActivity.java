@@ -1,7 +1,9 @@
 package id.kurasi.app.ui;
 
 import android.Manifest;
+import android.app.PendingIntent;
 import android.content.Intent;
+import android.content.IntentSender;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -26,9 +28,11 @@ import java.nio.charset.StandardCharsets;
 import id.kurasi.app.R;
 import id.kurasi.app.data.Repo;
 import id.kurasi.app.data.SampleData;
+import id.kurasi.app.notify.BackupSharedReceiver;
 import id.kurasi.app.notify.ReminderWorker;
 import id.kurasi.app.util.Backup;
 import id.kurasi.app.util.CsvExport;
+import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.Neo;
 import id.kurasi.app.util.Prefs;
 import id.kurasi.app.widget.KurasiWidget;
@@ -76,7 +80,7 @@ public class SettingsActivity extends ScrollScreenActivity {
         // ---- Pengingat
         content.addView(Ui.label(this, "Pengingat"));
         content.addView(toggle("Notifikasi pengingat",
-                "Jatuh tempo pinjaman, garansi hampir habis, dan batas pengeluaran bulanan.",
+                "Jatuh tempo pinjaman, garansi hampir habis, batas pengeluaran bulanan, dan cadangan data.",
                 Prefs.notificationsOn(this), on -> {
                     Prefs.setNotificationsOn(this, on);
                     if (on && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this,
@@ -117,7 +121,9 @@ public class SettingsActivity extends ScrollScreenActivity {
         // ---- Data
         content.addView(Ui.label(this, "Data"));
         content.addView(action("Ekspor ke CSV", "Buka di Excel atau Google Sheets.", this::exportCsv));
-        content.addView(action("Cadangkan data (ZIP)", "Simpan seluruh koleksi beserta fotonya. Bisa dipulihkan di HP lain.",
+        long backupAt = Prefs.lastBackup(this);
+        content.addView(action("Cadangkan data (ZIP)", "Simpan seluruh koleksi beserta fotonya. Bisa dipulihkan di HP lain. "
+                        + (backupAt > 0 ? "Cadangan terakhir " + Fmt.date(backupAt) + "." : "Belum pernah dicadangkan."),
                 this::exportBackup), wrapTop(10));
         content.addView(action("Pulihkan dari cadangan", "Pilih berkas cadangan (.zip atau .json lama). Mengganti semua data yang ada sekarang.",
                 () -> openBackup.launch(new String[]{"application/zip", "application/json", "text/plain", "*/*"})), wrapTop(10));
@@ -236,11 +242,16 @@ public class SettingsActivity extends ScrollScreenActivity {
     // ---------------------------------------------------------- DATA
 
     private void share(File f, String mime, String chooser) {
+        share(f, mime, chooser, null);
+    }
+
+    /** [chosen] (boleh null) dipanggil sistem setelah pengguna memilih tujuan berbagi. */
+    private void share(File f, String mime, String chooser, IntentSender chosen) {
         Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".files", f);
         Intent send = new Intent(Intent.ACTION_SEND).setType(mime)
                 .putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        startActivity(Intent.createChooser(send, chooser));
+        startActivity(Intent.createChooser(send, chooser, chosen));
     }
 
     private File shareFile(String name, String text) throws Exception {
@@ -269,7 +280,11 @@ public class SettingsActivity extends ScrollScreenActivity {
             try {
                 File f = Backup.write(this);
                 runOnUiThread(() -> {
-                    if (!isFinishing()) share(f, "application/zip", "Cadangan Kurasi");
+                    if (isFinishing()) return;
+                    PendingIntent chosen = PendingIntent.getBroadcast(this, 0,
+                            new Intent(this, BackupSharedReceiver.class),
+                            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                    share(f, "application/zip", "Cadangan Kurasi", chosen.getIntentSender());
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> toast("Gagal membuat cadangan"));
@@ -285,7 +300,10 @@ public class SettingsActivity extends ScrollScreenActivity {
                         try (InputStream in = getContentResolver().openInputStream(uri)) {
                             if (in == null) throw new java.io.IOException("Berkas tidak bisa dibuka");
                             int photos = Backup.read(this, in);
+                            // data sekarang sama dengan berkas cadangan itu
+                            Prefs.setLastBackup(this, System.currentTimeMillis());
                             runOnUiThread(() -> {
+                                rebuild();
                                 KurasiWidget.refresh(this);
                                 toast(photos > 0 ? "Data dan " + photos + " foto dipulihkan" : "Data dipulihkan");
                             });

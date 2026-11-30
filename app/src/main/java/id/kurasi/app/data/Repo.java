@@ -587,6 +587,11 @@ public final class Repo {
         return (int) (items * 10 + photos * 5 + values * 2 + loans * 3);
     }
 
+    /** Waktu item paling lama dibuat, 0 kalau belum ada item. */
+    public long firstItemAt() {
+        return sum("SELECT COALESCE(MIN(created_at),0) FROM items");
+    }
+
     public boolean isEmpty() {
         return countRows("items") == 0;
     }

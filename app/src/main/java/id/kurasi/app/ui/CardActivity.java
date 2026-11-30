@@ -26,6 +26,7 @@ import id.kurasi.app.data.Repo;
 import id.kurasi.app.ui.view.CardRenderer;
 import id.kurasi.app.ui.view.CardView;
 import id.kurasi.app.util.Fmt;
+import id.kurasi.app.util.LoanMessage;
 import id.kurasi.app.util.Neo;
 
 /** Halaman satu kartu: kartu besar, aksi cepat, dan ringkasan status. */
@@ -98,6 +99,10 @@ public class CardActivity extends BaseActivity {
             status = "Dipinjam " + loan.borrower + " · kembali " + Fmt.date(loan.dueAt);
         }
         panels.addView(row("Status", status, loan != null && loan.dueAt < System.currentTimeMillis() ? Neo.ORANGE : Neo.PAPER));
+
+        if (loan != null) {
+            panels.addView(Ui.button(this, "Ingatkan peminjam", 1, v -> remind(loan)), Ui.fullWidth(this, 54, 14));
+        }
 
         // Nilai
         if (!"WISHLIST".equals(item.status)) {
@@ -217,6 +222,14 @@ public class CardActivity extends BaseActivity {
         lp.topMargin = dp(14);
         box.setLayoutParams(lp);
         return box;
+    }
+
+    /** Buka menu bagikan berisi pesan pengingat, untuk dikirim lewat WhatsApp atau aplikasi pesan lain. */
+    private void remind(Loan l) {
+        String text = LoanMessage.text(l.borrower, item.name, item.code, Fmt.date(l.loanedAt), Fmt.date(l.dueAt),
+                l.dueAt < System.currentTimeMillis());
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+        startActivity(Intent.createChooser(send, "Kirim pengingat"));
     }
 
     /** Ekspor kartu sebagai gambar PNG lalu buka menu bagikan. */

@@ -20,13 +20,15 @@ import id.kurasi.app.data.Models;
 import id.kurasi.app.data.Models.Item;
 import id.kurasi.app.data.Models.Loan;
 import id.kurasi.app.data.Repo;
+import id.kurasi.app.util.BackupReminder;
 import id.kurasi.app.util.Prefs;
 import id.kurasi.app.util.Updater;
 import id.kurasi.app.widget.KurasiWidget;
 
 /**
- * Pemeriksaan harian: pinjaman jatuh tempo, garansi hampir habis, dan batas pengeluaran bulanan.
- * Tiap pengingat hanya dikirim sekali per hari/tahap supaya tidak berulang.
+ * Pemeriksaan harian: pinjaman jatuh tempo, garansi hampir habis, batas pengeluaran bulanan, dan cadangan data.
+ * Tiap pengingat hanya dikirim sekali per hari/tahap supaya tidak berulang. Pengingat yang gagal tampil
+ * (misalnya izin notifikasi ditolak) tidak ditandai, jadi dicoba lagi di pemeriksaan berikutnya.
  */
 public class ReminderWorker extends Worker {
     private static final long DAY = 24L * 3600 * 1000;
@@ -61,8 +63,7 @@ public class ReminderWorker extends Worker {
         for (Loan l : repo.loansDueBefore(now + DAY)) {
             String key = "loan_" + l.id + "_" + today;
             if (Prefs.wasNotified(c, key)) continue;
-            Prefs.markNotified(c, key);
-            Notifier.loanDue(c, l, l.dueAt < now);
+            if (Notifier.loanDue(c, l, l.dueAt < now)) Prefs.markNotified(c, key);
         }
 
         // garansi: 30 hari dan 7 hari sebelum habis
@@ -73,8 +74,7 @@ public class ReminderWorker extends Worker {
             if (stage == null) continue;
             String key = "war_" + it.id + "_" + stage;
             if (Prefs.wasNotified(c, key)) continue;
-            Prefs.markNotified(c, key);
-            Notifier.warranty(c, it, (int) days);
+            if (Notifier.warranty(c, it, (int) days)) Prefs.markNotified(c, key);
         }
 
         // batas pengeluaran bulanan: 80% dan 100%
@@ -86,17 +86,21 @@ public class ReminderWorker extends Worker {
             if (stage != null) {
                 String key = "lim_" + month + "_" + stage;
                 if (!Prefs.wasNotified(c, key)) {
-                    Prefs.markNotified(c, key);
-                    Notifier.limit(c, pct, used, limit);
+                    if (Notifier.limit(c, pct, used, limit)) Prefs.markNotified(c, key);
                 }
             }
+        }
+        // data belum dicadangkan lebih dari dua minggu
+        if (BackupReminder.isDue(now, Prefs.lastBackup(c), Prefs.lastBackupReminder(c), repo.firstItemAt())
+                && Notifier.backupDue(c)) {
+            Prefs.setLastBackupReminder(c, now);
         }
         // versi baru di GitHub: beri tahu sekali per versi
         try {
             Updater.Info info = Updater.fetchNewer(c);
-            if (info != null && !Prefs.wasNotified(c, "upd_" + info.version)) {
+            if (info != null && !Prefs.wasNotified(c, "upd_" + info.version)
+                    && Notifier.updateAvailable(c, info.version)) {
                 Prefs.markNotified(c, "upd_" + info.version);
-                Notifier.updateAvailable(c, info.version);
             }
         } catch (Exception ignored) {
             // tanpa internet atau GitHub tidak terjangkau: coba lagi di pemeriksaan berikutnya

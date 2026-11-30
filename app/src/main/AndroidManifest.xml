@@ -60,6 +60,23 @@
             android:name=".ui.LockActivity"
             android:excludeFromRecents="true" />
 
+        <!-- label QR "kurasi:KODE" yang dipindai kamera HP membuka kartunya -->
+        <activity
+            android:name=".ui.OpenCodeActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kurasi" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".notify.BackupSharedReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".widget.KurasiWidget"
             android:exported="false">
