@@ -140,6 +140,12 @@ public class OnboardingActivity extends BaseActivity {
         }
     }
 
+    /** Layar pendek, atau huruf diperbesar di layar sedang: gambar dan jarak diperkecil. */
+    private boolean compactScreen() {
+        android.content.res.Configuration c = getResources().getConfiguration();
+        return c.screenHeightDp < 700 || (c.fontScale >= 1.3f && c.screenHeightDp < 820);
+    }
+
     /** Satu halaman tutorial: gambar contoh, judul, dan penjelasan. */
     private View buildSlide(int p) {
         String title, body;
@@ -179,12 +185,14 @@ public class OnboardingActivity extends BaseActivity {
         vl.topMargin = dp(8);
         if (p == 1) vl.width = ViewGroup.LayoutParams.MATCH_PARENT; // stiker QR selebar layar
         // kartu contoh diberi lebar tetap supaya teks dan tombol di bawahnya tetap muat
-        if (p == 0) vl.width = dp(210);
-        if (p == PAGES - 1) vl.width = dp(150);
+        boolean small = compactScreen();
+        if (p == 0) vl.width = dp(small ? 136 : 210);
+        if (p == PAGES - 1) vl.width = dp(small ? 118 : 150);
         // gambar contoh dipajang di atas panggung gelap, sama dengan panel di Binder
         FrameLayout stage = new FrameLayout(this);
         stage.setBackgroundResource(R.drawable.bg_stage);
-        stage.setPadding(dp(18), dp(18), dp(18), dp(18));
+        int inner = dp(small ? 10 : 18);
+        stage.setPadding(inner, inner, inner, inner);
         vl.gravity = Gravity.CENTER_HORIZONTAL;
         stage.addView(visual, new FrameLayout.LayoutParams(vl.width, vl.height, Gravity.CENTER_HORIZONTAL));
         LinearLayout.LayoutParams stageParams = new LinearLayout.LayoutParams(
@@ -194,15 +202,16 @@ public class OnboardingActivity extends BaseActivity {
 
         TextView t = new TextView(this, null, 0, R.style.Neo_Title);
         t.setText(title);
-        t.setTextSize(36);
+        t.setTextSize(small ? 26 : 36);
         t.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tl.topMargin = dp(26);
+        tl.topMargin = dp(small ? 14 : 26);
         slide.addView(t, tl);
 
         TextView b = new TextView(this, null, 0, R.style.Neo_Body);
         b.setText(body);
+        if (small) b.setTextSize(13);
         b.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -255,7 +264,6 @@ public class OnboardingActivity extends BaseActivity {
         CardView c = new CardView(this);
         c.setCompact(false);
         c.setData(d);
-        c.setLayoutParams(new LinearLayout.LayoutParams(dp(210), ViewGroup.LayoutParams.WRAP_CONTENT));
         return c;
     }
 
@@ -280,10 +288,10 @@ public class OnboardingActivity extends BaseActivity {
         a.setText("KURASI · SNEAKERS");
         TextView n = new TextView(this, null, 0, R.style.Neo_Display);
         n.setText("AIR JORDAN 1");
-        n.setTextSize(24);
+        n.setTextSize(compactScreen() ? 19 : 24);
         TextView code = new TextView(this, null, 0, R.style.Neo_Display);
         code.setText("SNK-014");
-        code.setTextSize(24);
+        code.setTextSize(compactScreen() ? 19 : 24);
         code.setBackground(Neo.flat(this, Neo.PRIMARY, 10));
         code.setTextColor(Neo.ON_FILL);
         code.setPadding(dp(8), dp(1), dp(8), 0);

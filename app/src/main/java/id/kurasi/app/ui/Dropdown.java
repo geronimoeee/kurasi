@@ -39,10 +39,13 @@ public class Dropdown extends LinearLayout {
         setFocusable(true);
 
         value = new TextView(c, null, 0, R.style.Neo_Body);
-        value.setTextSize(14);
-        value.setSingleLine(true);
+        value.setMaxLines(1);
+        value.setGravity(Gravity.CENTER_VERTICAL);
         value.setEllipsize(TextUtils.TruncateAt.END);
-        addView(value, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        // di layar sempit atau huruf besar, teksnya mengecil dulu sebelum terpotong
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                value, 10, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        addView(value, new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
         ImageView arrow = new ImageView(c);
         arrow.setImageResource(R.drawable.ic_chevron);
         arrow.setImageTintList(ColorStateList.valueOf(Neo.INK));

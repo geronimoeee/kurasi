@@ -9,6 +9,7 @@ import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 
 import androidx.annotation.NonNull;
 import android.widget.EditText;
@@ -35,6 +36,8 @@ import id.kurasi.app.util.StatsCard;
 public class StatsFragment extends ScreenFragment {
     private Repo repo;
     private LinearLayout content;
+    /** Mengikuti tombol mata: angka rupiah diganti titik-titik. */
+    private boolean hidden;
 
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
@@ -58,6 +61,7 @@ public class StatsFragment extends ScreenFragment {
 
     private void build() {
         content.removeAllViews();
+        hidden = Prefs.hideValue(ctx());
         long spend = repo.totalSpend(), value = repo.totalValue();
         int owned = repo.ownedCount();
 
@@ -67,6 +71,18 @@ public class StatsFragment extends ScreenFragment {
         TextView title = new TextView(ctx(), null, 0, R.style.Neo_Title);
         title.setText("STATISTIK");
         head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        ImageView eye = new ImageView(ctx());
+        eye.setImageResource(hidden ? R.drawable.ic_eye_off : R.drawable.ic_eye);
+        eye.setImageTintList(android.content.res.ColorStateList.valueOf(Neo.INK));
+        eye.setContentDescription(hidden ? "Tampilkan angka rupiah" : "Sembunyikan angka rupiah");
+        eye.setPadding(dp(11), dp(11), dp(11), dp(11));
+        eye.setOnClickListener(v -> {
+            Prefs.setHideValue(ctx(), !hidden);
+            build();
+        });
+        LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(dp(44), dp(44));
+        el.setMarginEnd(dp(4));
+        head.addView(eye, el);
         TextView pill = new TextView(ctx(), null, 0, R.style.Neo_Mono);
         pill.setText(owned + " ITEM");
         pill.setBackgroundResource(R.drawable.bg_pill);
@@ -85,14 +101,14 @@ public class StatsFragment extends ScreenFragment {
         LinearLayout big = new LinearLayout(ctx());
         big.setGravity(Gravity.BOTTOM);
         TextView n = new TextView(ctx(), null, 0, R.style.Neo_Display);
-        n.setText(Fmt.juta(spend));
-        n.setTextSize(88);
+        n.setText(hidden ? "Rp ••••" : Fmt.juta(spend));
+        n.setTextSize(hidden ? 64 : 88);
         big.addView(n);
         TextView u = new TextView(ctx(), null, 0, R.style.Neo_Display);
         u.setText(" JUTA RP");
         u.setTextSize(32);
         u.setPadding(dp(8), 0, 0, dp(8));
-        big.addView(u);
+        if (!hidden) big.addView(u);
         total.addView(big);
         String delta = "";
         // persentase membandingkan nilai sekarang dengan modal barang yang masih dimiliki
@@ -102,7 +118,8 @@ public class StatsFragment extends ScreenFragment {
             delta = " (" + (pct >= 0 ? "+" : "") + pct + "%)";
         }
         TextView sub = new TextView(ctx(), null, 0, R.style.Neo_Mono);
-        sub.setText("NILAI SEKARANG " + Fmt.rpJt(value).toUpperCase(java.util.Locale.ROOT) + delta);
+        sub.setText(hidden ? "NILAI DISEMBUNYIKAN"
+                : "NILAI SEKARANG " + Fmt.rpJt(value).toUpperCase(java.util.Locale.ROOT) + delta);
         total.addView(sub);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tl.topMargin = dp(16);
@@ -132,13 +149,18 @@ public class StatsFragment extends ScreenFragment {
 
         LinearLayout box = new LinearLayout(ctx());
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(Neo.flat(ctx(), priced == 0 ? Neo.PAPER : profit >= 0 ? Neo.MINT : Neo.PINK, 18));
+        // warna hijau atau merah muda ikut membocorkan untung rugi, jadi polos saat disembunyikan
+        boolean colored = priced > 0 && !hidden;
+        box.setBackground(Neo.flat(ctx(), !colored ? Neo.PAPER : profit >= 0 ? Neo.MINT : Neo.PINK, 18));
         box.setPadding(dp(14), dp(12), dp(14), dp(14));
         TextView l = new TextView(ctx(), null, 0, R.style.Neo_Mono);
         l.setText("HASIL PENJUALAN · " + sold + " ITEM TERJUAL");
         TextView v = new TextView(ctx(), null, 0, R.style.Neo_Body);
         if (priced == 0) {
             v.setText("Isi harga jual di item yang terjual untuk melihat untung atau ruginya.");
+            v.setTextSize(14);
+        } else if (hidden) {
+            v.setText("Hasil penjualan disembunyikan.");
             v.setTextSize(14);
         } else {
             v.setText((profit >= 0 ? "Untung " : "Rugi ") + Fmt.rp(Math.abs(profit))
@@ -148,7 +170,7 @@ public class StatsFragment extends ScreenFragment {
         }
         box.addView(l);
         box.addView(v);
-        if (priced > 0) Neo.onFill(box); // latar berwarna tetap, jadi teksnya selalu gelap (juga di mode gelap)
+        if (colored) Neo.onFill(box); // latar berwarna tetap, jadi teksnya selalu gelap (juga di mode gelap)
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(14);
@@ -167,7 +189,8 @@ public class StatsFragment extends ScreenFragment {
         LinearLayout top = new LinearLayout(ctx());
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView t = new TextView(ctx(), null, 0, R.style.Neo_Mono);
-        t.setText(limit > 0 ? "BATAS BULAN INI · " + Fmt.rpJt(limit).toUpperCase(java.util.Locale.ROOT) : "BATAS PENGELUARAN BULANAN");
+        t.setText(limit > 0 ? "BATAS BULAN INI · " + (hidden ? "••••" : Fmt.rpJt(limit).toUpperCase(java.util.Locale.ROOT))
+                : "BATAS PENGELUARAN BULANAN");
         top.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         if (limit > 0) {
             int pct = (int) Math.min(999, used * 100 / limit);
@@ -184,7 +207,9 @@ public class StatsFragment extends ScreenFragment {
             int pct = (int) Math.min(100, used * 100 / limit);
             box.addView(progress(pct, pct >= 100 ? Neo.PINK : pct >= 80 ? Neo.ORANGE : Neo.MINT), barParams(10));
             TextView s = new TextView(ctx(), null, 0, R.style.Neo_Label);
-            s.setText("TERPAKAI " + Fmt.jt(used).toUpperCase(java.util.Locale.ROOT) + " · SISA " + Fmt.jt(Math.max(0, limit - used)).toUpperCase(java.util.Locale.ROOT));
+            s.setText(hidden ? "TERPAKAI •••• · SISA ••••"
+                    : "TERPAKAI " + Fmt.jt(used).toUpperCase(java.util.Locale.ROOT) + " · SISA "
+                    + Fmt.jt(Math.max(0, limit - used)).toUpperCase(java.util.Locale.ROOT));
             box.addView(s);
         } else {
             TextView s = new TextView(ctx(), null, 0, R.style.Neo_Body);
@@ -241,7 +266,7 @@ public class StatsFragment extends ScreenFragment {
             track.addView(new View(ctx()), new LinearLayout.LayoutParams(0, dp(22), 100 - pct));
             row.addView(track, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             TextView val = new TextView(ctx(), null, 0, R.style.Neo_Mono);
-            val.setText(Fmt.jt(s.amount).toUpperCase(java.util.Locale.ROOT));
+            val.setText(hidden ? "••••" : Fmt.jt(s.amount).toUpperCase(java.util.Locale.ROOT));
             val.setGravity(Gravity.END);
             LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(dp(66), ViewGroup.LayoutParams.WRAP_CONTENT);
             vl.setMarginStart(dp(8));
@@ -273,7 +298,7 @@ public class StatsFragment extends ScreenFragment {
             col.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
             TextView val = new TextView(ctx(), null, 0, R.style.Neo_Mono);
             val.setTextSize(10);
-            val.setText(m[i] == 0 ? "0" : Fmt.juta(m[i]));
+            val.setText(m[i] == 0 ? "0" : hidden ? "••" : Fmt.juta(m[i]));
             col.addView(val);
             View bar = new View(ctx());
             boolean last = i == m.length - 1;
@@ -364,7 +389,7 @@ public class StatsFragment extends ScreenFragment {
             Bitmap bmp = StatsCard.build(ctx(), owned, spend, value, repo.spendByCollection(),
                     t[Rarity.LEGENDARY.ordinal()], t[Rarity.EPIC.ordinal()], t[Rarity.RARE.ordinal()],
                     Prefs.hideValue(ctx()));
-            if (Prefs.hideValue(ctx())) toast("Angka rupiah disembunyikan, mengikuti tombol mata di Binder");
+            if (Prefs.hideValue(ctx())) toast("Angka rupiah disembunyikan, mengikuti tombol mata");
             File dir = new File(getCacheDir(), "share");
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();

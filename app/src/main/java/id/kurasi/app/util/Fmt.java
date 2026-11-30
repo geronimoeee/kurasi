@@ -44,6 +44,20 @@ public final class Fmt {
         return new SimpleDateFormat("d MMM yyyy", ID).format(new Date(ms));
     }
 
+    /**
+     * Ubah isian tanggal yang tersimpan (milidetik) saat jenis detailnya diganti: jadi tahun untuk angka,
+     * jadi tanggal terbaca untuk tulisan atau pilihan. Isian yang bukan angka dibiarkan.
+     */
+    public static String fromStoredDate(String stored, boolean asYear) {
+        long ms;
+        try {
+            ms = Long.parseLong(stored);
+        } catch (NumberFormatException e) {
+            return stored;
+        }
+        return asYear ? new SimpleDateFormat("yyyy", ID).format(new Date(ms)) : date(ms);
+    }
+
     public static String monthShort(long ms) {
         return new SimpleDateFormat("MMM", ID).format(new Date(ms)).toUpperCase(ID);
     }

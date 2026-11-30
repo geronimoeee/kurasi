@@ -64,11 +64,14 @@ public class LockActivity extends BaseActivity {
         logo.setImageResource(R.drawable.ic_launcher_foreground);
         logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
         logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        root.addView(logo, new LinearLayout.LayoutParams(dp(124), dp(108)));
+        // di layar pendek semuanya dirapatkan supaya keypad muat tanpa digulir
+        boolean small = getResources().getConfiguration().screenHeightDp < 720;
+        if (small) root.setPadding(dp(32), dp(4), dp(32), dp(4));
+        root.addView(logo, new LinearLayout.LayoutParams(dp(small ? 72 : 124), dp(small ? 60 : 108)));
 
         TextView brand = new TextView(this, null, 0, R.style.Neo_Display);
         brand.setText("KURASI");
-        brand.setTextSize(48);
+        brand.setTextSize(small ? 28 : 48);
         brand.setTextColor(Neo.STAGE_TEXT);
         root.addView(brand, wrap(0));
         hint = new TextView(this, null, 0, R.style.Neo_Mono);
@@ -78,8 +81,8 @@ public class LockActivity extends BaseActivity {
 
         dots = new LinearLayout(this);
         dots.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams dl = wrap(22);
-        dl.bottomMargin = dp(18);
+        LinearLayout.LayoutParams dl = wrap(small ? 8 : 22);
+        dl.bottomMargin = dp(small ? 6 : 18);
         root.addView(dots, dl);
 
         GridLayout pad = new GridLayout(this);
@@ -88,7 +91,7 @@ public class LockActivity extends BaseActivity {
         for (String k : keys) {
             TextView b = new TextView(this, null, 0, R.style.Neo_Display);
             b.setText(k);
-            b.setTextSize(32);
+            b.setTextSize(small ? 24 : 32);
             b.setTextColor(Neo.STAGE_TEXT);
             b.setGravity(Gravity.CENTER);
             if (!k.isEmpty()) {
@@ -97,9 +100,9 @@ public class LockActivity extends BaseActivity {
                 b.setOnClickListener(v -> press(k));
             }
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
-            lp.width = dp(72);
-            lp.height = dp(72);
-            lp.setMargins(dp(10), dp(7), dp(10), dp(7));
+            lp.width = dp(small ? 60 : 72);
+            lp.height = dp(small ? 60 : 72);
+            lp.setMargins(dp(10), dp(small ? 3 : 7), dp(10), dp(small ? 3 : 7));
             pad.addView(b, lp);
         }
         root.addView(pad, wrap(0));
@@ -114,7 +117,7 @@ public class LockActivity extends BaseActivity {
         forgot.setClickable(true);
         forgot.setFocusable(true);
         forgot.setOnClickListener(v -> forgotPin());
-        root.addView(forgot, wrap(8));
+        root.addView(forgot, wrap(small ? 0 : 8));
         drawDots();
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {

@@ -227,13 +227,14 @@ public class CollectionEditorActivity extends ScrollScreenActivity {
             chips.add(c);
             if (i % 2 == 0) {
                 typeRow = new LinearLayout(this);
+                typeRow.setBaselineAligned(false);
                 LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 if (i > 0) rowParams.topMargin = dp(8);
                 types.addView(typeRow, rowParams);
             }
             LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+                    0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
             if (i % 2 == 1) chipParams.setMarginStart(dp(8));
             typeRow.addView(c, chipParams);
         }

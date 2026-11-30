@@ -376,6 +376,7 @@ public class BinderFragment extends ScreenFragment {
             final int index = i;
             if (i % perRow == 0) {
                 row = new LinearLayout(ctx());
+                row.setBaselineAligned(false);
                 LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 if (i > 0) rp.topMargin = dp(8);
@@ -387,7 +388,7 @@ public class BinderFragment extends ScreenFragment {
                 pick.on(index);
             });
             all.add(chip);
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
             if (i % perRow > 0) cp.setMarginStart(dp(8));
             row.addView(chip, cp);
         }

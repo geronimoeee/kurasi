@@ -8,6 +8,8 @@ import android.database.sqlite.SQLiteDatabase;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.HashSet;
+import id.kurasi.app.util.Fmt;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -113,8 +115,10 @@ public final class Repo {
             }
             Set<Long> keep = new HashSet<>();
             for (FieldDef f : col.fields) if (f.id != 0) keep.add(f.id);
+            Set<Long> dates = new HashSet<>();
             for (FieldDef old : fieldsOf(col.id)) {
                 if (!keep.contains(old.id)) d.delete("field_defs", "_id=?", new String[]{"" + old.id});
+                else if (Models.T_DATE.equals(old.type)) dates.add(old.id);
             }
             int pos = 0;
             for (FieldDef f : col.fields) {
@@ -126,12 +130,30 @@ public final class Repo {
                 fv.put("position", pos++);
                 if (f.id == 0) f.id = d.insertOrThrow("field_defs", null, fv);
                 else d.update("field_defs", fv, "_id=?", new String[]{"" + f.id});
+                if (dates.contains(f.id) && !Models.T_DATE.equals(f.type)) convertDateValues(d, f);
             }
             d.setTransactionSuccessful();
         } finally {
             d.endTransaction();
         }
         return col.id;
+    }
+
+    /** Detail yang tadinya tanggal disimpan sebagai angka milidetik; ubah supaya tetap terbaca. */
+    private void convertDateValues(SQLiteDatabase d, FieldDef f) {
+        String[] id = {"" + f.id};
+        Map<String, String> changed = new HashMap<>();
+        try (Cursor c = d.rawQuery("SELECT DISTINCT value FROM item_values WHERE field_id=?", id)) {
+            while (c.moveToNext()) {
+                String old = c.getString(0);
+                if (old != null) changed.put(old, Fmt.fromStoredDate(old, Models.T_NUMBER.equals(f.type)));
+            }
+        }
+        for (Map.Entry<String, String> e : changed.entrySet()) {
+            ContentValues v = new ContentValues();
+            v.put("value", e.getValue());
+            d.update("item_values", v, "field_id=? AND value=?", new String[]{id[0], e.getKey()});
+        }
     }
 
     /** Jumlah item yang sudah mengisi detail ini. */
