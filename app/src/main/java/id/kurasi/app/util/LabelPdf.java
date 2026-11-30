@@ -87,6 +87,7 @@ public final class LabelPdf {
         code.setTypeface(Fonts.display(c));
         code.setColor(Neo.ON_FILL);
         code.setTextSize(h * 0.3f);
+        while (code.measureText(it.code) > tw && code.getTextSize() > 6) code.setTextSize(code.getTextSize() - 0.5f);
         cv.drawText(it.code, tx, y + pad + h * 0.26f, code);
         float yy = y + pad + h * 0.26f;
         TextPaint small = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -99,7 +100,8 @@ public final class LabelPdf {
         }
         if (showPrice) {
             yy += h * 0.16f;
-            cv.drawText(Fmt.rpJt(it.price), tx, yy, small);
+            cv.drawText(TextUtils.ellipsize(Fmt.rpJt(it.price), small, tw, TextUtils.TruncateAt.END).toString(),
+                    tx, yy, small);
         }
         small.setColor(Neo.MUTED_ON_FILL);
         cv.drawText("KURASI", tx, y + h - pad, small);

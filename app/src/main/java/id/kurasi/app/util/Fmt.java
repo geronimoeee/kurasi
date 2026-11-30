@@ -23,7 +23,7 @@ public final class Fmt {
             else if (s.endsWith("0")) s = s.substring(0, s.length() - 1);
             return s + " jt";
         }
-        return (v / 1000) + " rb";
+        return v < 1000 ? String.valueOf(v) : (v / 1000) + " rb";
     }
 
     /** Hanya angkanya dalam juta: 48200000 -> "48,2" */

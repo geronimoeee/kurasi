@@ -325,6 +325,9 @@ public class ValueActivity extends BaseActivity {
     }
 
     private void setReceipt(String path) {
+        if (isFinishing() || isDestroyed()) return;
+        if (item == null) item = repo.item(getIntent().getLongExtra("id", 0));
+        if (item == null) return;
         item.store = etStore == null ? item.store : etStore.getText().toString().trim();
         item.receiptPhoto = path;
         repo.saveItem(item);

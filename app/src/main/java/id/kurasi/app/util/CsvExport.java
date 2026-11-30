@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import id.kurasi.app.data.Models;
 import id.kurasi.app.data.Models.Collection;
 import id.kurasi.app.data.Models.FieldDef;
 import id.kurasi.app.data.Models.Item;
@@ -29,6 +30,7 @@ public final class CsvExport {
                 for (FieldDef f : col.fields) {
                     String v = it.values.get(f.id);
                     if (v == null || v.isEmpty()) continue;
+                    if (Models.T_DATE.equals(f.type)) v = Fmt.fromStoredDate(v, false);
                     if (detail.length() > 0) detail.append("; ");
                     detail.append(f.name).append("=").append(v);
                 }

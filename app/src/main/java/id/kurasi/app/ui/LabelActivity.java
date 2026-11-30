@@ -139,7 +139,8 @@ public class LabelActivity extends BaseActivity {
         List<Item> list = new ArrayList<>();
         int count;
         if (allInCollection) {
-            list = repo.items(item.collectionId, "NOT_WISHLIST", null);
+            // barang yang sudah terjual tidak perlu label lagi
+            list = repo.items(item.collectionId, id.kurasi.app.data.Models.S_OWNED, null);
             if (list.isEmpty()) list.add(item);
             count = list.size();
         } else {

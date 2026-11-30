@@ -69,6 +69,8 @@ public class ItemFormActivity extends BaseActivity {
     private File pendingCamera;
     private String initialSig;
     private boolean valueFollowsPrice = true;
+    /** Status di database saat layar dibuka. */
+    private boolean wasWishlist, wasLoaned;
     private static final String STATE_ITEM = "item", STATE_SIG = "sig", STATE_CAMERA = "camera";
 
     private final ActivityResultLauncher<PickVisualMediaRequest> pickPhoto = registerForActivityResult(
@@ -132,17 +134,13 @@ public class ItemFormActivity extends BaseActivity {
         View del = findViewById(R.id.btnDelete);
         if (editing) {
             del.setVisibility(View.VISIBLE);
-            del.setOnClickListener(v -> new NeoSheet(this, "Hapus item?")
-                    .addButton("Ya, hapus", 2, () -> {
-                        repo.deleteItem(item.id);
-                        toast("Item dihapus");
-                        finish();
-                    })
-                    .addButton("Batal", 1, null)
-                    .show());
+            del.setOnClickListener(v -> confirmDelete());
         }
         findViewById(R.id.btnSave).setOnClickListener(v -> save());
         valueFollowsPrice = !editing || repo.valueFollowsPrice(item.id);
+        Item saved = editing ? repo.item(item.id) : null;
+        wasWishlist = saved != null && Models.S_WISHLIST.equals(saved.status);
+        wasLoaned = saved != null && saved.loaned;
         buildForm();
         initialSig = restored != null ? savedInstanceState.getString(STATE_SIG) : signature();
     }
@@ -168,6 +166,22 @@ public class ItemFormActivity extends BaseActivity {
 
     private boolean isDirty() {
         return initialSig != null && !initialSig.equals(signature());
+    }
+
+    private void confirmDelete() {
+        NeoSheet s = new NeoSheet(this, "Hapus item?");
+        TextView warning = new TextView(this, null, 0, R.style.Neo_Body);
+        warning.setText(wasLoaned ? "Barang ini masih tercatat dipinjam. Riwayat nilai dan pinjamannya ikut terhapus."
+                : "Riwayat nilai dan pinjamannya ikut terhapus permanen.");
+        warning.setTextSize(14);
+        s.body().addView(warning);
+        s.addButton("Ya, hapus", 2, () -> {
+            repo.deleteItem(item.id);
+            toast("Item dihapus");
+            finish();
+        })
+                .addButton("Batal", 1, null)
+                .show();
     }
 
     private Collection current() {
@@ -212,6 +226,10 @@ public class ItemFormActivity extends BaseActivity {
         stLabels.add("Terjual");
         form.addView(chipGroup(stLabels, ss, false, i -> {
             syncFromViews();
+            // incaran yang akhirnya dibeli: usia barang dihitung dari hari ini, bukan dari saat dicatat sebagai incaran
+            if (wasWishlist && Models.S_WISHLIST.equals(item.status) && !Models.S_WISHLIST.equals(st[i])) {
+                item.acquiredAt = System.currentTimeMillis();
+            }
             item.status = st[i];
             buildForm();
         }));
@@ -400,14 +418,16 @@ public class ItemFormActivity extends BaseActivity {
         TextView t = new TextView(this, null, 0, R.style.Neo_Input);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setText(ms > 0 ? Fmt.date(ms) : "Pilih tanggal");
+        final long[] chosen = {ms};
         t.setOnClickListener(v -> {
             Calendar c = Calendar.getInstance();
-            if (ms > 0) c.setTimeInMillis(ms);
+            if (chosen[0] > 0) c.setTimeInMillis(chosen[0]);
             DatePickerDialog picker = new DatePickerDialog(this, (dp, y, m, d) -> {
                 Calendar x = Calendar.getInstance();
                 x.set(y, m, d, 12, 0, 0);
-                t.setText(Fmt.date(x.getTimeInMillis()));
-                onPick.accept(x.getTimeInMillis());
+                chosen[0] = x.getTimeInMillis();
+                t.setText(Fmt.date(chosen[0]));
+                onPick.accept(chosen[0]);
             }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH));
             if (pastOnly) picker.getDatePicker().setMaxDate(System.currentTimeMillis());
             picker.show();
@@ -499,7 +519,9 @@ public class ItemFormActivity extends BaseActivity {
                 && item.price <= item.targetPrice) {
             Notifier.wishlistHit(this, item);
         }
-        toast(editing ? "Perubahan disimpan" : "Kartu dibuat: " + item.code);
+        toast(!editing ? "Kartu dibuat: " + item.code
+                : wasLoaned && !Models.S_OWNED.equals(item.status) ? "Disimpan. Catatan pinjamannya ditutup."
+                : "Perubahan disimpan");
         finish();
     }
 

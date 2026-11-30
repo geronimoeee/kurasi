@@ -78,6 +78,7 @@ public class StatsFragment extends ScreenFragment {
         eye.setPadding(dp(11), dp(11), dp(11), dp(11));
         eye.setOnClickListener(v -> {
             Prefs.setHideValue(ctx(), !hidden);
+            id.kurasi.app.widget.KurasiWidget.refresh(ctx());
             build();
         });
         LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(dp(44), dp(44));

@@ -334,6 +334,8 @@ public final class Repo {
                 }
             }
 
+            if (!Models.S_OWNED.equals(it.status)) closeStrayLoans(d);
+
             d.delete("item_values", "item_id=?", new String[]{"" + it.id});
             for (Map.Entry<Long, String> e : it.values.entrySet()) {
                 if (e.getValue() == null || e.getValue().trim().isEmpty()) continue;
@@ -408,6 +410,13 @@ public final class Repo {
         ContentValues v = new ContentValues();
         v.put("returned_at", System.currentTimeMillis());
         w().update("loans", v, "_id=?", new String[]{"" + loanId});
+    }
+
+    /** Barang yang sudah terjual atau di wishlist tidak ada di tangan siapa pun lagi: tutup pinjamannya. */
+    private void closeStrayLoans(SQLiteDatabase d) {
+        ContentValues v = new ContentValues();
+        v.put("returned_at", System.currentTimeMillis());
+        d.update("loans", v, "returned_at=0 AND item_id IN (SELECT _id FROM items WHERE status<>'OWNED')", null);
     }
 
     /** Pinjaman yang belum kembali dan jatuh tempo sebelum waktu tertentu. */
@@ -525,6 +534,7 @@ public final class Repo {
         int changed = 0;
         d.beginTransaction();
         try {
+            closeStrayLoans(d); // membereskan data lama yang terlanjur dipinjam padahal sudah terjual
             try (Cursor c = d.rawQuery("SELECT _id, value, condition, acquired_at, tier_override, score FROM items "
                     + "WHERE status='OWNED'", null)) {
                 while (c.moveToNext()) {
@@ -563,7 +573,7 @@ public final class Repo {
 
     public List<SetDef> sets() {
         List<SetDef> out = new ArrayList<>();
-        try (Cursor c = r().rawQuery("SELECT s.*, (SELECT COUNT(*) FROM items i WHERE i.set_id=s._id) AS cnt "
+        try (Cursor c = r().rawQuery("SELECT s.*, (SELECT COUNT(*) FROM items i WHERE i.set_id=s._id AND i.status='OWNED') AS cnt "
                 + "FROM sets s ORDER BY s._id", null)) {
             while (c.moveToNext()) {
                 SetDef s = new SetDef();
@@ -826,6 +836,7 @@ public final class Repo {
                 }
             }
             CodeBook.repair(d);
+            closeStrayLoans(d);
             d.setTransactionSuccessful();
         } finally {
             d.endTransaction();

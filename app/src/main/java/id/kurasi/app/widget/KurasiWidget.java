@@ -33,8 +33,8 @@ public class KurasiWidget extends AppWidgetProvider {
     private static RemoteViews views(Context c) {
         Repo repo = Repo.get(c);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_kurasi);
-        // dengan PIN terpasang, nilai koleksi tidak dipajang di layar utama
-        v.setTextViewText(R.id.wValue, Prefs.hasPin(c) ? "•••" : Fmt.juta(repo.totalValue()));
+        // dengan PIN terpasang atau tombol mata aktif, nilai koleksi tidak dipajang di layar utama
+        v.setTextViewText(R.id.wValue, Prefs.hasPin(c) || Prefs.hideValue(c) ? "•••" : Fmt.juta(repo.totalValue()));
         v.setTextViewText(R.id.wCount, repo.ownedCount() + " KARTU");
         Intent i = new Intent(c, BinderActivity.class);
         PendingIntent pi = PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
