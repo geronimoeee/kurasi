@@ -131,9 +131,9 @@ public class CollectionEditorActivity extends ScrollScreenActivity {
         int count = repo.items(col.id, null, null).size();
         NeoSheet sheet = new NeoSheet(this, "Hapus koleksi?");
         TextView warning = new TextView(this, null, 0, R.style.Neo_Body);
-        warning.setText(count == 0 ? "Koleksi ini belum berisi item."
-                : count + " item di koleksi ini ikut terhapus permanen, termasuk wishlist, riwayat nilai, dan "
-                + "riwayat pinjamnya.");
+        warning.setText(count == 0 ? "Koleksi ini belum berisi item. Isi tempat sampah dari koleksi ini ikut terhapus."
+                : count + " item di koleksi ini ikut terhapus permanen, termasuk wishlist, riwayat nilai, riwayat "
+                + "pinjam, dan yang ada di tempat sampah.");
         warning.setTextSize(14);
         sheet.body().addView(warning);
         sheet.addButton(count == 0 ? "Ya, hapus koleksi" : "Ya, hapus beserta " + count + " item", 2, () -> {

@@ -283,3 +283,63 @@ flowchart TD
     H --> Z
     J --> Z
 ```
+
+## 16. Analitik koleksi
+
+```mermaid
+flowchart TD
+    A([Mulai]) --> B[Buka Statistik, tekan Buka analitik koleksi]
+    B --> C[Baca item dan riwayat nilai]
+    C --> D{Ada barang yang dimiliki?}
+    D -- Tidak --> E[Tampilkan petunjuk dan ringkasan per tahun] --> Z([Selesai])
+    D -- Ya --> F[Hitung titik grafik nilai dan modal untuk rentang terpilih]
+    F --> G[Pisahkan perubahan: barang baru dan perubahan nilai]
+    G --> H[Urutkan barang yang naik dan turun]
+    H --> I[Tampilkan grafik, ringkasan, komposisi, dan per tahun]
+    I --> J{Aksi}
+    J -- Geser grafik --> K[Tampilkan nilai pada titik itu] --> J
+    J -- Ganti rentang atau koleksi --> F
+    J -- Tombol mata --> L[Samarkan atau tampilkan angka rupiah] --> I
+    J -- Ketuk barang --> M[Buka halaman kartu] --> J
+    J -- Kembali --> Z
+```
+
+## 17. Memilih banyak kartu
+
+```mermaid
+flowchart TD
+    A([Mulai]) --> B[Tekan lama satu kartu di Binder]
+    B --> C[Tampilkan bilah aksi, sembunyikan dock]
+    C --> D{Aksi}
+    D -- Ketuk kartu --> E[Tambah atau lepas pilihan] --> D
+    D -- Label --> F[Cetak satu label per barang yang dimiliki]
+    D -- Pindah --> G[Pilih koleksi, beri tahu detail yang akan hilang]
+    D -- Terjual --> H[Tandai terjual hari ini dan tutup pinjaman]
+    D -- Hapus --> I[Pindahkan ke tempat sampah]
+    D -- Tutup atau Kembali --> Z([Selesai])
+    G --> J{Dikonfirmasi?}
+    H --> J
+    I --> J
+    J -- Tidak --> D
+    J -- Ya --> K[Simpan perubahan] --> Z
+    F --> Z
+```
+
+## 18. Tempat sampah
+
+```mermaid
+flowchart TD
+    A([Mulai]) --> B[Buka Pengaturan, Tempat sampah]
+    B --> C[Buang isi yang lebih dari 30 hari]
+    C --> D{Aksi}
+    D -- Pulihkan --> E[Kembalikan item, detail, riwayat, pinjaman, dan foto]
+    E --> F{Kode sudah dipakai?}
+    F -- Ya --> G[Beri kode baru]
+    F -- Tidak --> H[Buka halaman kartu]
+    G --> H
+    D -- Hapus selamanya --> I[Konfirmasi lalu hapus]
+    D -- Kosongkan --> J[Konfirmasi lalu hapus semua]
+    H --> Z([Selesai])
+    I --> Z
+    J --> Z
+```

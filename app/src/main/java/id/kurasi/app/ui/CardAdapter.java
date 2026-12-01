@@ -22,10 +22,18 @@ public class CardAdapter extends RecyclerView.Adapter<CardAdapter.VH> {
     }
 
     private final List<Item> items = new ArrayList<>();
-    private final OnClick click;
+    private final OnClick click, longClick;
+    /** Id kartu terpilih, atau null kalau tidak sedang memilih banyak. */
+    private java.util.Set<Long> picked;
 
-    public CardAdapter(OnClick click) {
+    public CardAdapter(OnClick click, OnClick longClick) {
         this.click = click;
+        this.longClick = longClick;
+    }
+
+    public void setPicked(java.util.Set<Long> ids) {
+        picked = ids;
+        notifyDataSetChanged();
     }
 
     public void submit(List<Item> list) {
@@ -64,7 +72,12 @@ public class CardAdapter extends RecyclerView.Adapter<CardAdapter.VH> {
                 h.view.invalidate();
             });
         }
+        h.view.setPicked(picked == null ? null : picked.contains(it.id));
         h.view.setOnClickListener(v -> click.onClick(it));
+        h.view.setOnLongClickListener(v -> {
+            longClick.onClick(it);
+            return true;
+        });
     }
 
     @Override

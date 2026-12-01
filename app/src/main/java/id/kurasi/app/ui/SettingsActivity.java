@@ -28,6 +28,7 @@ import java.nio.charset.StandardCharsets;
 import id.kurasi.app.R;
 import id.kurasi.app.data.Repo;
 import id.kurasi.app.data.SampleData;
+import id.kurasi.app.data.TrashRule;
 import id.kurasi.app.notify.BackupSharedReceiver;
 import id.kurasi.app.notify.ReminderWorker;
 import id.kurasi.app.util.AutoBackup;
@@ -144,12 +145,17 @@ public class SettingsActivity extends ScrollScreenActivity {
                 on -> autoBackupSheet(auto)), wrapTop(10));
         content.addView(action("Pulihkan dari cadangan", "Pilih berkas cadangan (.zip atau .json lama). Mengganti semua data yang ada sekarang.",
                 () -> openBackup.launch(new String[]{"application/zip", "application/json", "text/plain", "*/*"})), wrapTop(10));
+        int trashed = Repo.get(this).trashCount();
+        content.addView(action("Tempat sampah" + (trashed > 0 ? " · " + trashed : ""),
+                "Item yang dihapus bisa dipulihkan selama " + TrashRule.KEEP_DAYS + " hari.",
+                () -> startActivity(new Intent(this, TrashActivity.class))), wrapTop(10));
         content.addView(action("Muat data contoh", "Isi binder dengan contoh untuk mencoba semua fitur.", () -> {
             boolean added = SampleData.load(this);
             KurasiWidget.refresh(this);
             toast(added ? "Data contoh dimuat" : "Data contoh sudah ada di binder");
         }), wrapTop(10));
-        content.addView(action("Hapus semua data", "Menghapus koleksi, item, set, pinjaman, dan riwayat.", () ->
+        content.addView(action("Hapus semua data",
+                "Menghapus koleksi, item, set, pinjaman, riwayat, dan isi tempat sampah.", () ->
                 new NeoSheet(this, "Hapus semua data?")
                         .addButton("Ya, hapus semuanya", 2, () -> {
                             SampleData.clearAll(this);

@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -12,6 +13,7 @@ import java.util.List;
 
 import id.kurasi.app.R;
 import id.kurasi.app.data.Models;
+import id.kurasi.app.data.ItemPhotos;
 import id.kurasi.app.data.Models.Collection;
 import id.kurasi.app.data.Models.FieldDef;
 import id.kurasi.app.data.Models.Item;
@@ -20,6 +22,7 @@ import id.kurasi.app.data.Models.SetDef;
 import id.kurasi.app.data.Repo;
 import id.kurasi.app.ui.view.CardRenderer;
 import id.kurasi.app.ui.view.CardView;
+import id.kurasi.app.ui.view.FlowLayout;
 import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.LoanMessage;
 import id.kurasi.app.util.Neo;
@@ -96,6 +99,7 @@ public class CardActivity extends BaseActivity {
                 break;
             case "SOLD":
                 status = "Terjual";
+                String when = item.soldAt > 0 ? " · " + Fmt.date(item.soldAt) : "";
                 if (item.soldPrice > 0 && hidden) {
                     status += " Rp ••••";
                 } else if (item.soldPrice > 0) {
@@ -105,6 +109,7 @@ public class CardActivity extends BaseActivity {
                         status += (diff >= 0 ? " (untung " : " (rugi ") + Fmt.rp(Math.abs(diff)) + ")";
                     }
                 }
+                status += when;
                 break;
             default: status = "Dimiliki · di rak";
         }
@@ -135,6 +140,8 @@ public class CardActivity extends BaseActivity {
             panels.addView(Ui.button(this, "Nilai, nota, dan garansi", 1,
                     v -> startActivity(new Intent().setClassName(this, "id.kurasi.app.ui.ValueActivity").putExtra("id", itemId))), lp);
         }
+
+        buildPhotos();
 
         // Riwayat peminjaman (maksimal 5 terbaru)
         List<Loan> history = repo.loanHistory(item.id);
@@ -182,6 +189,27 @@ public class CardActivity extends BaseActivity {
         panels.addView(Ui.button(this, "Duplikat item", 1, v ->
                 startActivity(new Intent(this, ItemFormActivity.class).putExtra(ItemFormActivity.EXTRA_COPY, itemId))),
                 Ui.fullWidth(this, 54, 14));
+    }
+
+    /** Deretan semua foto, muncul kalau item punya foto selain sampul. Ketuk untuk melihat penuh. */
+    private void buildPhotos() {
+        List<String> photos = ItemPhotos.all(item);
+        if (photos.size() < 2) return;
+        panels.addView(Ui.label(this, "Foto · " + photos.size()));
+        FlowLayout strip = new FlowLayout(this);
+        for (int i = 0; i < photos.size(); i++) {
+            final int index = i;
+            ImageView photo = Ui.thumb(this, photos.get(i));
+            photo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            photo.setContentDescription("Foto " + (i + 1) + " dari " + photos.size() + ", ketuk untuk memperbesar");
+            photo.setOnClickListener(v -> startActivity(new Intent(this, PhotoViewerActivity.class)
+                    .putExtra(PhotoViewerActivity.EXTRA_ITEM, itemId)
+                    .putExtra(PhotoViewerActivity.EXTRA_INDEX, index)));
+            ViewGroup.MarginLayoutParams lp = new ViewGroup.MarginLayoutParams(dp(68), dp(68));
+            lp.setMargins(0, 0, dp(10), dp(10));
+            strip.addView(photo, lp);
+        }
+        panels.addView(strip, wrapTopParams(0));
     }
 
     private LinearLayout.LayoutParams wrapTopParams(int topDp) {

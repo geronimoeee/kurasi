@@ -54,6 +54,7 @@ public class ReminderWorker extends Worker {
     public Result doWork() {
         Context c = getApplicationContext();
         Repo.get(c).refreshScores();
+        Repo.get(c).purgeTrash(System.currentTimeMillis());
         KurasiWidget.refresh(c);
         // cadangan otomatis tetap jalan walau notifikasi dimatikan
         if (AutoBackup.runIfDue(c) == AutoBackup.Outcome.FAILED) {

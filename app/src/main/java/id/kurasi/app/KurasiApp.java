@@ -26,6 +26,8 @@ public class KurasiApp extends Application {
         new Thread(() -> {
             try {
                 Repo.get(this).refreshScores();
+                // sampah kedaluwarsa dibuang dulu, supaya fotonya ikut dibersihkan
+                Repo.get(this).purgeTrash(System.currentTimeMillis());
                 ImageStore.removeOrphans(this, Repo.get(this).photoPaths(), 24L * 3600 * 1000);
             } catch (RuntimeException ignored) {
                 // daftar foto gagal dibaca: jangan hapus apa pun, coba lagi saat aplikasi dibuka berikutnya

@@ -29,7 +29,12 @@ import id.kurasi.app.util.QrUtil;
 /** Pratinjau stiker QR, lalu bagikan sebagai PDF A4 atau langsung cetak. */
 public class LabelActivity extends BaseActivity {
     private Repo repo;
+    /** Id beberapa barang yang dipilih di Binder: masing-masing satu label. */
+    static final String EXTRA_IDS = "ids";
+
     private Item item;
+    /** Barang terpilih, atau null kalau layar dibuka dari satu kartu. */
+    private List<Item> chosen;
     private int sizeIdx = 1;
     private boolean showName = true, showPrice = false, allInCollection = false;
 
@@ -41,7 +46,17 @@ public class LabelActivity extends BaseActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_label);
         repo = Repo.get(this);
-        item = repo.item(getIntent().getLongExtra("id", 0));
+        long[] ids = getIntent().getLongArrayExtra(EXTRA_IDS);
+        if (ids != null) {
+            chosen = new ArrayList<>();
+            for (long id : ids) {
+                Item found = repo.item(id);
+                if (found != null) chosen.add(found);
+            }
+            item = chosen.isEmpty() ? null : chosen.get(0);
+        } else {
+            item = repo.item(getIntent().getLongExtra("id", 0));
+        }
         if (item == null) {
             finish();
             return;
@@ -98,6 +113,7 @@ public class LabelActivity extends BaseActivity {
         r.addView(p);
         o.addView(r);
 
+        if (chosen != null) return;
         o.addView(Ui.label(this, "Cetak untuk"));
         o.addView(row(new String[]{"Item ini saja", "Semua di " + item.collectionName}, allInCollection ? 1 : 0, i -> {
             allInCollection = i == 1;
@@ -131,14 +147,18 @@ public class LabelActivity extends BaseActivity {
         stickerName.setVisibility(showName ? View.VISIBLE : View.GONE);
         stickerPrice.setVisibility(showPrice ? View.VISIBLE : View.GONE);
         int per = LabelPdf.perPage(mm);
-        pageInfo.setText("1 HALAMAN A4 MUAT " + per + " LABEL");
+        pageInfo.setText(chosen == null ? "1 HALAMAN A4 MUAT " + per + " LABEL"
+                : chosen.size() + " BARANG TERPILIH · " + ((chosen.size() + per - 1) / per) + " HALAMAN A4");
     }
 
     private PdfDocument build() {
         int mm = LabelPdf.SIZES_MM[sizeIdx];
         List<Item> list = new ArrayList<>();
         int count;
-        if (allInCollection) {
+        if (chosen != null) {
+            list.addAll(chosen);
+            count = list.size();
+        } else if (allInCollection) {
             // barang yang sudah terjual tidak perlu label lagi
             list = repo.items(item.collectionId, id.kurasi.app.data.Models.S_OWNED, null);
             if (list.isEmpty()) list.add(item);
@@ -156,7 +176,7 @@ public class LabelActivity extends BaseActivity {
             File dir = new File(getCacheDir(), "share");
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
-            File f = new File(dir, "label_" + item.code + ".pdf");
+            File f = new File(dir, chosen == null ? "label_" + item.code + ".pdf" : "label_pilihan.pdf");
             try (FileOutputStream out = new FileOutputStream(f)) {
                 LabelPdf.write(doc, out);
             }
@@ -175,7 +195,8 @@ public class LabelActivity extends BaseActivity {
         if (keepAlive != null) keepAlive.close();
         keepAlive = build();
         PrintManager pm = (PrintManager) getSystemService(PRINT_SERVICE);
-        pm.print("Label " + item.code, LabelPdf.printAdapter(keepAlive, "Label " + item.code), null);
+        String job = chosen == null ? "Label " + item.code : "Label " + chosen.size() + " barang";
+        pm.print(job, LabelPdf.printAdapter(keepAlive, job), null);
     }
 
     @Override

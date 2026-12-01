@@ -76,8 +76,11 @@ public final class SampleData {
                 "Ukuran", "42", "Merek", "Nike", "Warna", "Chicago");
         a.setId = aj.id;
         repo.saveItem(a);
-        repo.saveItem(make(repo, "SNEAKERS", "New Balance 550", 1_900_000, "MULUS", 75, Models.S_OWNED,
-                "Ukuran", "42", "Merek", "New Balance", "Warna", "Putih hijau"));
+        Item nb = make(repo, "SNEAKERS", "New Balance 550", 1_900_000, "MULUS", 75, Models.S_OWNED,
+                "Ukuran", "42", "Merek", "New Balance", "Warna", "Putih hijau");
+        repo.saveItem(nb);
+        // beberapa barang diberi riwayat nilai, supaya Analitik punya contoh yang naik dan yang turun
+        repo.addValue(nb.id, 1_550_000, System.currentTimeMillis() - 20 * DAY);
         repo.saveItem(make(repo, "SNEAKERS", "Converse Chuck 70", 850_000, "BEKAS", 150, Models.S_OWNED,
                 "Ukuran", "41", "Merek", "Converse", "Warna", "Hitam"));
 
@@ -90,6 +93,7 @@ public final class SampleData {
                 "Penulis", "Frank Herbert", "Penerbit", "Chilton", "Tahun", "1965");
         d1.setId = dune.id;
         repo.saveItem(d1);
+        repo.addValue(d1.id, 1_450_000, System.currentTimeMillis() - 45 * DAY);
         Item d2 = make(repo, "BUKU", "Dune Messiah", 180_000, "BAGUS", 118, Models.S_OWNED,
                 "Penulis", "Frank Herbert", "Tahun", "1969");
         d2.setId = dune.id;
@@ -106,8 +110,10 @@ public final class SampleData {
         repo.saveItem(make(repo, "TANAMAN", "Sansevieria", 65_000, "BAGUS", 30, Models.S_OWNED,
                 "Lokasi", "Kamar", "Jadwal siram", "Mingguan"));
 
-        repo.saveItem(make(repo, "VINYL", "Kind of Blue, pressing 1959", 3_400_000, "BAGUS", 58, Models.S_OWNED,
-                "Artis", "Miles Davis", "Tahun", "1959", "Pressing", "Columbia 6-eye"));
+        Item kob = make(repo, "VINYL", "Kind of Blue, pressing 1959", 3_400_000, "BAGUS", 58, Models.S_OWNED,
+                "Artis", "Miles Davis", "Tahun", "1959", "Pressing", "Columbia 6-eye");
+        repo.saveItem(kob);
+        repo.addValue(kob.id, 3_750_000, System.currentTimeMillis() - 10 * DAY);
         Item w2 = make(repo, "VINYL", "Blue Note, pressing 1957", 1_100_000, "BAGUS", 2, Models.S_WISHLIST,
                 "Artis", "Art Blakey", "Tahun", "1957");
         w2.targetPrice = 900_000;

@@ -177,8 +177,8 @@ public class WishlistActivity extends ScrollScreenActivity {
                 })
                 .addButton("Hapus dari wishlist", 2, () -> new NeoSheet(this, "Hapus " + it.name + "?")
                         .addButton("Ya, hapus dari wishlist", 2, () -> {
-                            Repo.get(this).deleteItem(it.id);
-                            toast("Dihapus dari wishlist");
+                            Repo.get(this).trashItem(it.id);
+                            toast("Dipindahkan ke tempat sampah");
                             onResume();
                         })
                         .addButton("Batal", 1, null)

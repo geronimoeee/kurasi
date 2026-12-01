@@ -77,6 +77,10 @@ public final class Models {
         public long soldPrice;
         /** Tier yang diatur sendiri (urutan Rarity). -1 = otomatis dari skor. */
         public int tierOverride = -1;
+        /** Tanggal jual, hanya berarti kalau status Terjual. 0 = tidak tercatat. */
+        public long soldAt;
+        /** Path foto selain sampul. null = belum dibaca, jadi menyimpan item tidak mengubahnya. */
+        public java.util.ArrayList<String> morePhotos;
         /** Nilai field dinamis: id field -> isi. */
         public Map<Long, String> values = new HashMap<>();
         // Diisi dari JOIN saat daftar dimuat
@@ -95,6 +99,16 @@ public final class Models {
         public String itemName = "";
         public String itemCode = "";
         public String itemPhoto = "";
+    }
+
+    /** Satu item di tempat sampah. */
+    public static class Trash {
+        public long id;
+        public String code = "";
+        public String name = "";
+        public String photo = "";
+        public String collectionName = "";
+        public long deletedAt;
     }
 
     public static class ValueRecord {

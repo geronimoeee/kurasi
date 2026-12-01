@@ -58,6 +58,11 @@ public final class Fmt {
         return asYear ? new SimpleDateFormat("yyyy", ID).format(new Date(ms)) : date(ms);
     }
 
+    /** Tanggal pendek untuk sumbu grafik: "5 Okt 26". */
+    public static String dayMonth(long ms) {
+        return new SimpleDateFormat("d MMM yy", ID).format(new Date(ms));
+    }
+
     public static String monthShort(long ms) {
         return new SimpleDateFormat("MMM", ID).format(new Date(ms)).toUpperCase(ID);
     }

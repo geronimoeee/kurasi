@@ -17,22 +17,29 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.viewpager2.widget.ViewPager2;
 
 import com.google.android.material.appbar.AppBarLayout;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 import id.kurasi.app.R;
+import id.kurasi.app.data.FieldMap;
+import id.kurasi.app.data.Models;
 import id.kurasi.app.data.Models.Collection;
 import id.kurasi.app.data.Models.Item;
 import id.kurasi.app.data.Repo;
 import id.kurasi.app.data.SampleData;
+import id.kurasi.app.data.TrashRule;
 import id.kurasi.app.ui.view.GlassDock;
 import id.kurasi.app.util.Attention;
 import id.kurasi.app.util.Fmt;
@@ -64,6 +71,18 @@ public class BinderFragment extends ScreenFragment {
     private AppBarLayout appbar;
     private EditText etSearch;
     private RecyclerView grid;
+    private LinearLayout selectLayout;
+    private SelectionBar selectBar;
+    /** Kartu yang tampil sekarang. */
+    private List<Item> shown = new ArrayList<>();
+    /** Id kartu terpilih, atau null kalau tidak sedang memilih banyak. */
+    private LinkedHashSet<Long> picked;
+    private final OnBackPressedCallback leaveSelection = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            endSelection();
+        }
+    };
 
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
@@ -92,8 +111,15 @@ public class BinderFragment extends ScreenFragment {
         ((ViewGroup) root.findViewById(R.id.dropHolder)).addView(dropCollection,
                 new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        adapter = new CardAdapter(item -> startActivity(
-                new Intent(ctx(), CardActivity.class).putExtra("id", item.id)));
+        adapter = new CardAdapter(item -> {
+            if (picked != null) toggle(item.id);
+            else startActivity(new Intent(ctx(), CardActivity.class).putExtra("id", item.id));
+        }, item -> {
+            if (picked == null) startSelection(item.id);
+            else toggle(item.id);
+        });
+        selectLayout = root.findViewById(R.id.selectBar);
+        selectBar = new SelectionBar(selectLayout, selectionActions());
         grid.setLayoutManager(new GridLayoutManager(ctx(), 2));
         grid.setAdapter(adapter);
         int gap = dp(7);
@@ -145,7 +171,7 @@ public class BinderFragment extends ScreenFragment {
         });
         // dock disembunyikan saat mengetik supaya tidak menutupi hasil
         etSearch.setOnFocusChangeListener((v, focused) -> {
-            dock.setVisibility(focused ? View.GONE : View.VISIBLE);
+            updateDock();
             if (!focused && query.isEmpty()) showSearchRow(false);
         });
         // keyboard ditutup (misalnya dengan tombol kembali) berarti selesai mencari: lepas fokus supaya dock muncul lagi
@@ -163,6 +189,178 @@ public class BinderFragment extends ScreenFragment {
             appbar.addOnOffsetChangedListener((bar, offset) -> dock.invalidate());
         }
         return root;
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), leaveSelection);
+    }
+
+    /** Dock disembunyikan saat mengetik (supaya tidak menutupi hasil) dan saat memilih banyak. */
+    private void updateDock() {
+        dock.setVisibility(picked != null || etSearch.hasFocus() ? View.GONE : View.VISIBLE);
+    }
+
+    // ------------------------------------------------------------ pilih banyak
+
+    private void startSelection(long id) {
+        hideKeyboard();
+        picked = new LinkedHashSet<>();
+        picked.add(id);
+        applySelection();
+    }
+
+    private void toggle(long id) {
+        if (!picked.remove(id)) picked.add(id);
+        applySelection();
+    }
+
+    private void endSelection() {
+        picked = null;
+        applySelection();
+    }
+
+    /** Samakan tampilan dengan keadaan pilihan: tanda di kartu, bilah aksi, dock, dan geser halaman. */
+    private void applySelection() {
+        boolean on = picked != null;
+        leaveSelection.setEnabled(on);
+        adapter.setPicked(picked);
+        selectLayout.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (on) selectBar.show(picked.size());
+        grid.setPadding(grid.getPaddingLeft(), grid.getPaddingTop(), grid.getPaddingRight(), dp(on ? 170 : 110));
+        ((ViewPager2) requireActivity().findViewById(R.id.pager)).setUserInputEnabled(!on);
+        updateDock();
+    }
+
+    private List<Item> pickedItems() {
+        List<Item> out = new ArrayList<>();
+        for (Item it : shown) if (picked.contains(it.id)) out.add(it);
+        return out;
+    }
+
+    private SelectionBar.Actions selectionActions() {
+        return new SelectionBar.Actions() {
+            @Override
+            public void close() {
+                endSelection();
+            }
+
+            @Override
+            public void selectAll() {
+                for (Item it : shown) picked.add(it.id);
+                applySelection();
+            }
+
+            @Override
+            public void labels() {
+                printLabels();
+            }
+
+            @Override
+            public void move() {
+                chooseTarget();
+            }
+
+            @Override
+            public void sold() {
+                confirmSold();
+            }
+
+            @Override
+            public void trash() {
+                confirmTrash();
+            }
+        };
+    }
+
+    private void printLabels() {
+        List<Item> items = pickedItems();
+        long[] ids = new long[items.size()];
+        int n = 0;
+        for (Item it : items) if (Models.S_OWNED.equals(it.status)) ids[n++] = it.id;
+        if (n == 0) {
+            toast("Label hanya untuk barang yang dimiliki");
+            return;
+        }
+        if (n < items.size()) toast("Barang terjual dilewati");
+        startActivity(new Intent(ctx(), LabelActivity.class)
+                .putExtra(LabelActivity.EXTRA_IDS, Arrays.copyOf(ids, n)));
+        endSelection();
+    }
+
+    private void chooseTarget() {
+        NeoSheet s = new NeoSheet(ctx(), "Pindah ke koleksi");
+        for (Collection col : repo.collections()) s.addButton(col.name, 1, () -> confirmMove(col));
+        s.show();
+    }
+
+    private void confirmMove(Collection to) {
+        List<Long> ids = new ArrayList<>();
+        int lost = 0;
+        for (Item brief : pickedItems()) {
+            Item it = repo.item(brief.id);
+            if (it == null || it.collectionId == to.id) continue;
+            Collection from = repo.collection(it.collectionId);
+            if (from != null) lost += FieldMap.lost(it.values, from.fields, to.fields);
+            ids.add(it.id);
+        }
+        if (ids.isEmpty()) {
+            toast("Semuanya sudah ada di " + to.name);
+            return;
+        }
+        confirm("Pindahkan?", ids.size() + " item dipindah ke " + to.name + ". Kodenya tidak berubah."
+                        + (lost > 0 ? " " + lost + " isian detail yang tidak ada di koleksi tujuan akan hilang." : ""),
+                "Ya, pindahkan", lost > 0 ? 2 : 0, () -> {
+                    int moved = repo.moveItems(ids, to.id);
+                    finishBulk(moved + " item dipindahkan");
+                });
+    }
+
+    private void confirmSold() {
+        List<Long> ids = new ArrayList<>();
+        int loaned = 0;
+        for (Item it : pickedItems()) {
+            if (!Models.S_OWNED.equals(it.status)) continue;
+            ids.add(it.id);
+            if (it.loaned) loaned++;
+        }
+        if (ids.isEmpty()) {
+            toast("Tidak ada barang dimiliki yang dipilih");
+            return;
+        }
+        confirm("Tandai terjual?", ids.size() + " barang ditandai terjual hari ini."
+                        + (loaned > 0 ? " " + loaned + " sedang dipinjam, catatan pinjamannya ditutup." : "")
+                        + " Harga jual dan tanggalnya bisa diubah lewat Ubah item.",
+                "Ya, tandai terjual", 0, () -> {
+                    int sold = repo.markSold(ids, System.currentTimeMillis());
+                    finishBulk(sold + " barang ditandai terjual");
+                });
+    }
+
+    private void confirmTrash() {
+        List<Long> ids = new ArrayList<>(picked);
+        confirm("Hapus " + ids.size() + " item?", "Dipindahkan ke tempat sampah dan bisa dipulihkan selama "
+                + TrashRule.KEEP_DAYS + " hari lewat Pengaturan.", "Ya, hapus", 2, () -> {
+            repo.trashItems(ids);
+            finishBulk(ids.size() + " item dipindahkan ke tempat sampah");
+        });
+    }
+
+    private void confirm(String title, String message, String yes, int style, Runnable action) {
+        NeoSheet s = new NeoSheet(ctx(), title);
+        TextView text = new TextView(ctx(), null, 0, R.style.Neo_Body);
+        text.setText(message);
+        text.setTextSize(14);
+        s.body().addView(text);
+        s.addButton(yes, style, action).addButton("Batal", 1, null).show();
+    }
+
+    private void finishBulk(String message) {
+        toast(message);
+        endSelection();
+        refreshAll();
+        id.kurasi.app.widget.KurasiWidget.refresh(ctx());
     }
 
     @Override
@@ -331,7 +529,15 @@ public class BinderFragment extends ScreenFragment {
         // koleksi yang sudah dihapus dikembalikan ke "semua" sebelum daftar dibaca
         if (filterCollection != 0 && repo.collection(filterCollection) == null) filterCollection = 0;
         List<Item> items = applyFilters(repo.items(filterCollection, "NOT_WISHLIST", query, sort));
+        shown = items;
         adapter.submit(items);
+        if (picked != null) {
+            // kartu yang tersaring keluar tidak boleh ikut kena aksi tanpa terlihat
+            List<Long> visible = new ArrayList<>();
+            for (Item it : items) visible.add(it.id);
+            picked.retainAll(visible);
+            selectBar.show(picked.size());
+        }
         refreshDropdown(items.size());
         btnFilter.setSelected(filterStatus != 0 || sort != Repo.SORT_NEWEST);
         boolean noData = repo.ownedCount() == 0;

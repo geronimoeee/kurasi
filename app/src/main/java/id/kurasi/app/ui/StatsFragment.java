@@ -135,6 +135,7 @@ public class StatsFragment extends ScreenFragment {
         sub.setTextColor(Neo.STAGE_MUTED);
         content.addView(total, tl);
 
+        buildAnalyticsLink();
         buildSold();
         buildLimit();
         buildPerCollection();
@@ -144,6 +145,14 @@ public class StatsFragment extends ScreenFragment {
 
         TextView share = Ui.button(ctx(), "Bagikan kartu statistik", 0, v -> shareCard(spend, value, owned));
         content.addView(share, Ui.fullWidth(ctx(), 58, 24));
+    }
+
+    /** Pintu ke halaman Analitik. */
+    private void buildAnalyticsLink() {
+        if (repo.ownedCount() == 0) return;
+        TextView link = Ui.button(ctx(), "Buka analitik koleksi", 0,
+                v -> startActivity(new Intent(ctx(), AnalyticsActivity.class)));
+        content.addView(link, Ui.fullWidth(ctx(), 58, 14));
     }
 
     /** Ringkasan item yang sudah dijual: untung atau rugi dari harga jual yang sudah dicatat. */

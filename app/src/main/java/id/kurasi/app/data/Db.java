@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 /** Skema SQLite Kurasi. Semua relasi memakai ON DELETE CASCADE. */
 public class Db extends SQLiteOpenHelper {
     private static final String NAME = "kurasi.db";
-    private static final int VERSION = 3;
+    private static final int VERSION = 4;
 
     public Db(Context context) {
         super(context, NAME, null, VERSION);
@@ -61,7 +61,8 @@ public class Db extends SQLiteOpenHelper {
                 + "warranty_until INTEGER NOT NULL DEFAULT 0,"
                 + "created_at INTEGER NOT NULL DEFAULT 0,"
                 + "sold_price INTEGER NOT NULL DEFAULT 0,"
-                + "tier_override INTEGER NOT NULL DEFAULT -1)");
+                + "tier_override INTEGER NOT NULL DEFAULT -1,"
+                + "sold_at INTEGER NOT NULL DEFAULT 0)");
         db.execSQL("CREATE INDEX idx_items_collection ON items(collection_id)");
 
         db.execSQL("CREATE TABLE item_values ("
@@ -85,6 +86,27 @@ public class Db extends SQLiteOpenHelper {
                 + "returned_at INTEGER NOT NULL DEFAULT 0)");
 
         CodeBook.createTable(db);
+        createPhotosAndTrash(db);
+    }
+
+    /** Tabel yang lahir di versi 4: foto tambahan tiap item, dan tempat sampah. */
+    private static void createPhotosAndTrash(SQLiteDatabase db) {
+        // foto sampul tetap di items.photo; tabel ini hanya foto tambahannya
+        db.execSQL("CREATE TABLE item_photos ("
+                + "_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "item_id INTEGER NOT NULL REFERENCES items(_id) ON DELETE CASCADE,"
+                + "path TEXT NOT NULL,"
+                + "position INTEGER NOT NULL DEFAULT 0)");
+        db.execSQL("CREATE INDEX idx_item_photos_item ON item_photos(item_id)");
+        // item yang dihapus disimpan utuh sebagai JSON, jadi query daftar item tidak perlu menyaring apa pun
+        db.execSQL("CREATE TABLE trash ("
+                + "_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "collection_id INTEGER NOT NULL REFERENCES collections(_id) ON DELETE CASCADE,"
+                + "code TEXT NOT NULL,"
+                + "name TEXT NOT NULL,"
+                + "photo TEXT NOT NULL DEFAULT '',"
+                + "deleted_at INTEGER NOT NULL,"
+                + "data TEXT NOT NULL)");
     }
 
     @Override
@@ -99,6 +121,11 @@ public class Db extends SQLiteOpenHelper {
         if (oldVersion < 3) {
             CodeBook.createTable(db);
             CodeBook.repair(db);
+        }
+        // Versi 4: tanggal jual (0 = tidak tercatat), foto tambahan, dan tempat sampah.
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE items ADD COLUMN sold_at INTEGER NOT NULL DEFAULT 0");
+            createPhotosAndTrash(db);
         }
     }
 }

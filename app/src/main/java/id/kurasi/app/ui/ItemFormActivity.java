@@ -37,12 +37,15 @@ import java.util.function.Supplier;
 
 import id.kurasi.app.R;
 import id.kurasi.app.data.ItemCopy;
+import id.kurasi.app.data.ItemPhotos;
 import id.kurasi.app.data.Models;
 import id.kurasi.app.data.Models.Collection;
 import id.kurasi.app.data.Models.FieldDef;
 import id.kurasi.app.data.Models.Item;
 import id.kurasi.app.data.Models.SetDef;
 import id.kurasi.app.data.Repo;
+import id.kurasi.app.data.SoldDate;
+import id.kurasi.app.data.TrashRule;
 import id.kurasi.app.notify.Notifier;
 import id.kurasi.app.ui.view.CardRenderer;
 import id.kurasi.app.ui.view.CardView;
@@ -52,6 +55,7 @@ import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.ImageStore;
 import id.kurasi.app.util.Neo;
 import id.kurasi.app.util.Rarity;
+import id.kurasi.app.widget.KurasiWidget;
 
 /** Form tambah/ubah item. Kartu di atas ikut berubah secara langsung saat diisi. */
 public class ItemFormActivity extends BaseActivity {
@@ -72,6 +76,10 @@ public class ItemFormActivity extends BaseActivity {
     private boolean valueFollowsPrice = true;
     /** Status di database saat layar dibuka. */
     private boolean wasWishlist, wasLoaned;
+    private String savedStatus;
+    /** Kamera sedang mengisi foto tambahan, bukan sampul. */
+    private boolean cameraForExtra;
+    private static final String STATE_EXTRA = "extra";
     private static final String STATE_ITEM = "item", STATE_SIG = "sig", STATE_CAMERA = "camera";
     /** Id item yang disalin menjadi item baru. */
     static final String EXTRA_COPY = "copyFrom";
@@ -80,6 +88,8 @@ public class ItemFormActivity extends BaseActivity {
             new ActivityResultContracts.PickVisualMedia(), uri -> {
                 if (uri != null) importPhoto(uri);
             });
+    private final ActivityResultLauncher<PickVisualMediaRequest> pickMore = registerForActivityResult(
+            new ActivityResultContracts.PickMultipleVisualMedia(ItemPhotos.MAX), this::importMore);
     private final ActivityResultLauncher<Uri> takePhoto = registerForActivityResult(
             new ActivityResultContracts.TakePicture(), ok -> {
                 if (ok && pendingCamera != null) finishCamera();
@@ -117,6 +127,7 @@ public class ItemFormActivity extends BaseActivity {
             editing = item.id > 0;
             String camera = savedInstanceState.getString(STATE_CAMERA);
             if (camera != null) pendingCamera = new File(camera);
+            cameraForExtra = savedInstanceState.getBoolean(STATE_EXTRA);
         } else if (id > 0) {
             Item loaded = repo.item(id);
             if (loaded != null) {
@@ -149,6 +160,8 @@ public class ItemFormActivity extends BaseActivity {
         Item saved = editing ? repo.item(item.id) : null;
         wasWishlist = saved != null && Models.S_WISHLIST.equals(saved.status);
         wasLoaned = saved != null && saved.loaned;
+        savedStatus = saved == null ? null : saved.status;
+        if (item.morePhotos == null) item.morePhotos = new ArrayList<>();
         buildForm();
         initialSig = restored != null ? savedInstanceState.getString(STATE_SIG) : signature();
     }
@@ -161,6 +174,7 @@ public class ItemFormActivity extends BaseActivity {
         out.putSerializable(STATE_ITEM, item);
         out.putString(STATE_SIG, initialSig);
         if (pendingCamera != null) out.putString(STATE_CAMERA, pendingCamera.getAbsolutePath());
+        out.putBoolean(STATE_EXTRA, cameraForExtra);
     }
 
     /** Ringkasan isian saat ini, dipakai untuk mengetahui apakah ada perubahan yang belum disimpan. */
@@ -169,7 +183,7 @@ public class ItemFormActivity extends BaseActivity {
         return item.name + "|" + item.price + "|" + item.targetPrice + "|" + item.note + "|" + item.condition
                 + "|" + item.status + "|" + item.collectionId + "|" + item.setId + "|" + item.photo
                 + "|" + item.acquiredAt + "|" + item.soldPrice + "|" + item.tierOverride
-                + "|" + new java.util.TreeMap<>(item.values);
+                + "|" + new java.util.TreeMap<>(item.values) + "|" + item.soldAt + "|" + item.morePhotos;
     }
 
     private boolean isDirty() {
@@ -179,13 +193,15 @@ public class ItemFormActivity extends BaseActivity {
     private void confirmDelete() {
         NeoSheet s = new NeoSheet(this, "Hapus item?");
         TextView warning = new TextView(this, null, 0, R.style.Neo_Body);
-        warning.setText(wasLoaned ? "Barang ini masih tercatat dipinjam. Riwayat nilai dan pinjamannya ikut terhapus."
-                : "Riwayat nilai dan pinjamannya ikut terhapus permanen.");
+        warning.setText((wasLoaned ? "Barang ini masih tercatat dipinjam. " : "")
+                + "Item dipindahkan ke tempat sampah beserta riwayatnya, dan bisa dipulihkan selama "
+                + TrashRule.KEEP_DAYS + " hari lewat Pengaturan.");
         warning.setTextSize(14);
         s.body().addView(warning);
         s.addButton("Ya, hapus", 2, () -> {
-            repo.deleteItem(item.id);
-            toast("Item dihapus");
+            repo.trashItem(item.id);
+            KurasiWidget.refresh(this);
+            toast("Dipindahkan ke tempat sampah");
             finish();
         })
                 .addButton("Batal", 1, null)
@@ -238,6 +254,10 @@ public class ItemFormActivity extends BaseActivity {
             if (wasWishlist && Models.S_WISHLIST.equals(item.status) && !Models.S_WISHLIST.equals(st[i])) {
                 item.acquiredAt = System.currentTimeMillis();
             }
+            // barang yang baru dijual: tanggal jualnya diisi hari ini, masih bisa diganti
+            if (Models.S_SOLD.equals(st[i]) && !Models.S_SOLD.equals(savedStatus) && item.soldAt == 0) {
+                item.soldAt = System.currentTimeMillis();
+            }
             item.status = st[i];
             buildForm();
         }));
@@ -269,12 +289,12 @@ public class ItemFormActivity extends BaseActivity {
                 .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE).build())), bl2);
         form.addView(photoRow);
         removePhoto = Ui.button(this, "Hapus foto", 1, v -> {
-            item.photo = "";
-            updateThumb();
-            updatePreview();
+            ItemPhotos.removeCover(item);
+            buildForm();
         });
         form.addView(removePhoto, Ui.fullWidth(this, 50, 10));
         removePhoto.setVisibility(item.photo == null || item.photo.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!item.photo.isEmpty()) addMorePhotos();
 
         // Nama + harga
         form.addView(Ui.label(this, "Nama"));
@@ -294,6 +314,11 @@ public class ItemFormActivity extends BaseActivity {
             etSold = input("Rp 0", item.soldPrice == 0 ? ""
                     : String.format(new java.util.Locale("id", "ID"), "%,d", item.soldPrice), InputType.TYPE_CLASS_NUMBER);
             etSold.addTextChangedListener(new MoneyWatcher(etSold, null));
+        }
+
+        if (Models.S_SOLD.equals(item.status)) {
+            form.addView(Ui.label(this, "Tanggal jual"));
+            form.addView(dateButton(item.soldAt, true, ms -> item.soldAt = ms));
         }
 
         // Kondisi
@@ -521,6 +546,10 @@ public class ItemFormActivity extends BaseActivity {
         for (FieldDef f : cur.fields) if (item.values.containsKey(f.id)) keep.put(f.id, item.values.get(f.id));
         item.values = keep;
         if (Models.S_WISHLIST.equals(item.status)) item.setId = 0;
+        if (Models.S_SOLD.equals(item.status) && SoldDate.beforePurchase(item.soldAt, item.acquiredAt)) {
+            toast("Tanggal jual lebih awal dari tanggal beli");
+            return;
+        }
 
         repo.saveItem(item);
         if (Models.S_WISHLIST.equals(item.status) && item.targetPrice > 0 && item.price > 0
@@ -553,6 +582,79 @@ public class ItemFormActivity extends BaseActivity {
         if (removePhoto != null) removePhoto.setVisibility(b != null ? View.VISIBLE : View.GONE);
     }
 
+    /** Deretan foto tambahan dan kotak untuk menambah. */
+    private void addMorePhotos() {
+        int room = ItemPhotos.room(item);
+        form.addView(Ui.label(this, room > 0 ? "Foto lain · bisa tambah " + room + " lagi" : "Foto lain · sudah penuh"));
+        FlowLayout strip = new FlowLayout(this);
+        for (int i = 0; i < item.morePhotos.size(); i++) {
+            final int index = i;
+            ImageView photo = Ui.thumb(this, item.morePhotos.get(i));
+            photo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            photo.setContentDescription("Foto tambahan " + (i + 1) + ", ketuk untuk mengatur");
+            photo.setOnClickListener(v -> new NeoSheet(this, "Foto tambahan " + (index + 1))
+                    .addButton("Jadikan sampul", 0, () -> {
+                        syncFromViews();
+                        ItemPhotos.makeCover(item, index);
+                        buildForm();
+                    })
+                    .addButton("Hapus foto ini", 2, () -> {
+                        syncFromViews();
+                        item.morePhotos.remove(index);
+                        buildForm();
+                    })
+                    .show());
+            strip.addView(photo, photoCell());
+        }
+        if (room > 0) {
+            ImageView add = new ImageView(this);
+            add.setBackground(Neo.flat(this, Neo.PAPER, 12));
+            add.setImageResource(R.drawable.ic_plus);
+            add.setImageTintList(android.content.res.ColorStateList.valueOf(Neo.INK));
+            add.setScaleType(ImageView.ScaleType.CENTER);
+            add.setContentDescription("Tambah foto");
+            add.setOnClickListener(v -> new NeoSheet(this, "Tambah foto")
+                    .addButton("Kamera", 0, () -> {
+                        cameraForExtra = true;
+                        askForCamera();
+                    })
+                    .addButton("Galeri", 1, () -> pickMore.launch(new PickVisualMediaRequest.Builder()
+                            .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE).build()))
+                    .show());
+            strip.addView(add, photoCell());
+        }
+        form.addView(strip);
+    }
+
+    private ViewGroup.MarginLayoutParams photoCell() {
+        ViewGroup.MarginLayoutParams lp = new ViewGroup.MarginLayoutParams(dp(68), dp(68));
+        lp.setMargins(0, 0, dp(10), dp(10));
+        return lp;
+    }
+
+    private void importMore(List<Uri> uris) {
+        if (uris.isEmpty()) return;
+        int room = ItemPhotos.room(item);
+        if (uris.size() > room) toast("Hanya " + room + " foto yang muat, sisanya dilewati");
+        for (Uri uri : uris.subList(0, Math.min(room, uris.size()))) {
+            io.execute(() -> {
+                try {
+                    String path = ImageStore.importUri(this, uri);
+                    runOnUiThread(() -> addPhoto(path));
+                } catch (Exception e) {
+                    runOnUiThread(() -> toast("Gagal membuka foto"));
+                }
+            });
+        }
+    }
+
+    private void addPhoto(String path) {
+        if (isFinishing() || isDestroyed()) return;
+        syncFromViews();
+        ItemPhotos.add(item, path);
+        buildForm();
+    }
+
     // Membaca, memperkecil, dan menyimpan foto itu berat, jadi dikerjakan di thread terpisah.
     private final java.util.concurrent.ExecutorService io = java.util.concurrent.Executors.newSingleThreadExecutor();
 
@@ -569,9 +671,10 @@ public class ItemFormActivity extends BaseActivity {
 
     private void applyPhoto(String path) {
         if (isFinishing() || isDestroyed()) return;
+        syncFromViews();
         item.photo = path;
-        updateThumb();
-        updatePreview();
+        // dibangun ulang karena deretan foto lain baru muncul setelah ada sampul
+        buildForm();
     }
 
     @Override
@@ -581,6 +684,11 @@ public class ItemFormActivity extends BaseActivity {
     }
 
     private void openCamera() {
+        cameraForExtra = false;
+        askForCamera();
+    }
+
+    private void askForCamera() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             launchCamera();
         } else {
@@ -599,7 +707,10 @@ public class ItemFormActivity extends BaseActivity {
         io.execute(() -> {
             try {
                 ImageStore.normalizeInPlace(f);
-                runOnUiThread(() -> applyPhoto(f.getAbsolutePath()));
+                runOnUiThread(() -> {
+                    if (cameraForExtra) addPhoto(f.getAbsolutePath());
+                    else applyPhoto(f.getAbsolutePath());
+                });
             } catch (Exception e) {
                 runOnUiThread(() -> toast("Gagal menyimpan foto"));
             }

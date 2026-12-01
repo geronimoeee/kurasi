@@ -249,6 +249,11 @@ public final class Repo {
                     new String[]{"" + id})) {
                 while (v.moveToNext()) it.values.put(v.getLong(0), v.getString(1));
             }
+            it.morePhotos = new ArrayList<>();
+            try (Cursor p = r().rawQuery("SELECT path FROM item_photos WHERE item_id=? ORDER BY position, _id",
+                    new String[]{"" + id})) {
+                while (p.moveToNext()) it.morePhotos.add(p.getString(0));
+            }
             return it;
         }
     }
@@ -281,6 +286,7 @@ public final class Repo {
         it.createdAt = c.getLong(c.getColumnIndexOrThrow("created_at"));
         it.soldPrice = c.getLong(c.getColumnIndexOrThrow("sold_price"));
         it.tierOverride = c.getInt(c.getColumnIndexOrThrow("tier_override"));
+        it.soldAt = c.getLong(c.getColumnIndexOrThrow("sold_at"));
         it.collectionName = c.getString(c.getColumnIndexOrThrow("cname"));
         it.collectionColor = id.kurasi.app.util.Neo.soften(c.getInt(c.getColumnIndexOrThrow("ccolor")));
         it.loaned = c.getInt(c.getColumnIndexOrThrow("loaned")) > 0;
@@ -298,6 +304,8 @@ public final class Repo {
             it.score = Rarity.withOverride(Rarity.score(it.value, it.condition, it.acquiredAt), it.tierOverride);
             // harga jual hanya disimpan untuk item yang berstatus Terjual
             if (!Models.S_SOLD.equals(it.status)) it.soldPrice = 0;
+            it.soldAt = SoldDate.resolve(it.status, it.id == 0 ? null : statusOf(d, it.id), it.soldAt,
+                    System.currentTimeMillis());
 
             ContentValues v = new ContentValues();
             v.put("collection_id", it.collectionId);
@@ -317,6 +325,7 @@ public final class Repo {
             v.put("warranty_until", it.warrantyUntil);
             v.put("sold_price", it.soldPrice);
             v.put("tier_override", it.tierOverride);
+            v.put("sold_at", it.soldAt);
 
             if (it.id == 0) {
                 it.code = CodeBook.next(d, prefixOfCollection(it.collectionId));
@@ -346,6 +355,16 @@ public final class Repo {
                 cv.put("field_id", e.getKey());
                 cv.put("value", e.getValue().trim());
                 d.insert("item_values", null, cv);
+            }
+            if (it.morePhotos != null) {
+                d.delete("item_photos", "item_id=?", new String[]{"" + it.id});
+                for (int i = 0; i < it.morePhotos.size(); i++) {
+                    ContentValues pv = new ContentValues();
+                    pv.put("item_id", it.id);
+                    pv.put("path", it.morePhotos.get(i));
+                    pv.put("position", i);
+                    d.insert("item_photos", null, pv);
+                }
             }
             d.setTransactionSuccessful();
         } finally {
@@ -380,8 +399,117 @@ public final class Repo {
         }
     }
 
-    public void deleteItem(long id) {
-        w().delete("items", "_id=?", new String[]{"" + id});
+    private String statusOf(SQLiteDatabase d, long itemId) {
+        try (Cursor c = d.rawQuery("SELECT status FROM items WHERE _id=?", new String[]{"" + itemId})) {
+            return c.moveToFirst() ? c.getString(0) : null;
+        }
+    }
+
+    // =========================================================== BANYAK ITEM
+
+    /**
+     * Pindahkan item ke koleksi lain. Kodenya tetap, supaya label QR yang sudah ditempel tetap berlaku.
+     * Detail ikut kalau koleksi tujuan punya detail bernama dan berjenis sama (lihat FieldMap).
+     */
+    public int moveItems(java.util.Collection<Long> ids, long collectionId) {
+        Collection to = collection(collectionId);
+        if (to == null) return 0;
+        SQLiteDatabase d = w();
+        int moved = 0;
+        d.beginTransaction();
+        try {
+            for (long id : ids) {
+                Item it = item(id);
+                if (it == null || it.collectionId == collectionId) continue;
+                Collection from = collection(it.collectionId);
+                it.values = FieldMap.move(it.values, from == null ? new ArrayList<>() : from.fields, to.fields);
+                it.collectionId = collectionId;
+                saveItem(it);
+                moved++;
+            }
+            d.setTransactionSuccessful();
+        } finally {
+            d.endTransaction();
+        }
+        return moved;
+    }
+
+    /** Tandai barang yang dimiliki sebagai terjual pada [soldAt]. Pinjamannya ditutup. */
+    public int markSold(java.util.Collection<Long> ids, long soldAt) {
+        SQLiteDatabase d = w();
+        int sold = 0;
+        d.beginTransaction();
+        try {
+            for (long id : ids) {
+                Item it = item(id);
+                if (it == null || !Models.S_OWNED.equals(it.status)) continue;
+                it.status = Models.S_SOLD;
+                it.soldAt = soldAt;
+                saveItem(it);
+                sold++;
+            }
+            d.setTransactionSuccessful();
+        } finally {
+            d.endTransaction();
+        }
+        return sold;
+    }
+
+    // =========================================================== TEMPAT SAMPAH
+
+    /** Pindahkan item beserta detail, riwayat nilai, pinjaman, dan fotonya ke tempat sampah. */
+    public void trashItems(java.util.Collection<Long> ids) {
+        SQLiteDatabase d = w();
+        d.beginTransaction();
+        try {
+            for (long id : ids) TrashBin.put(d, id, System.currentTimeMillis());
+            d.setTransactionSuccessful();
+        } finally {
+            d.endTransaction();
+        }
+    }
+
+    public void trashItem(long id) {
+        trashItems(java.util.Collections.singletonList(id));
+    }
+
+    public List<Models.Trash> trash() {
+        return TrashBin.list(r());
+    }
+
+    public int trashCount() {
+        return countRows("trash");
+    }
+
+    /** Pulihkan dari tempat sampah. Mengembalikan id item, atau 0 kalau isinya tidak ada atau rusak. */
+    public long restoreTrash(long trashId) {
+        SQLiteDatabase d = w();
+        d.beginTransaction();
+        try {
+            long itemId = TrashBin.take(d, trashId);
+            if (itemId > 0) {
+                closeStrayLoans(d);
+                d.setTransactionSuccessful();
+            }
+            return itemId;
+        } catch (org.json.JSONException e) {
+            return 0;
+        } finally {
+            d.endTransaction();
+        }
+    }
+
+    public void deleteTrash(long trashId) {
+        w().delete("trash", "_id=?", new String[]{"" + trashId});
+    }
+
+    public void emptyTrash() {
+        w().delete("trash", null, null);
+    }
+
+    /** Buang isi tempat sampah yang sudah lewat masa simpannya. */
+    public void purgeTrash(long now) {
+        w().delete("trash", "deleted_at<=?", new String[]{"" + (now - TrashRule.KEEP)});
     }
 
     private String prefixOfCollection(long collectionId) {
@@ -571,6 +699,28 @@ public final class Repo {
         return out;
     }
 
+    /** Riwayat nilai semua item dalam satu query: id item ke catatannya, urut dari yang terlama. */
+    public Map<Long, List<ValueRecord>> allValues() {
+        Map<Long, List<ValueRecord>> out = new HashMap<>();
+        try (Cursor c = r().rawQuery("SELECT _id, item_id, value, at FROM value_history ORDER BY item_id, at, _id",
+                null)) {
+            while (c.moveToNext()) {
+                ValueRecord v = new ValueRecord();
+                v.id = c.getLong(0);
+                v.itemId = c.getLong(1);
+                v.value = c.getLong(2);
+                v.at = c.getLong(3);
+                List<ValueRecord> list = out.get(v.itemId);
+                if (list == null) {
+                    list = new ArrayList<>();
+                    out.put(v.itemId, list);
+                }
+                list.add(v);
+            }
+        }
+        return out;
+    }
+
     // =========================================================== SET
 
     public List<SetDef> sets() {
@@ -732,9 +882,12 @@ public final class Repo {
     // =========================================================== CADANGAN
 
     private static final String[] TABLES = {"collections", "field_defs", "sets", "items",
-            "item_values", "value_history", "loans"};
+            "item_values", "value_history", "loans", "item_photos", "trash"};
 
-    /** Path semua foto yang dipakai item (foto item dan foto nota), tanpa duplikat. */
+    /**
+     * Path semua foto yang masih dipakai: sampul, nota, foto tambahan, dan foto milik item di tempat sampah.
+     * Berkas di luar daftar ini boleh dihapus.
+     */
     public java.util.Set<String> photoPaths() {
         java.util.Set<String> out = new java.util.LinkedHashSet<>();
         try (Cursor c = r().rawQuery("SELECT photo, receipt_photo FROM items", null)) {
@@ -745,6 +898,10 @@ public final class Repo {
                 }
             }
         }
+        try (Cursor c = r().rawQuery("SELECT path FROM item_photos", null)) {
+            while (c.moveToNext()) out.add(c.getString(0));
+        }
+        out.addAll(TrashBin.photos(r()));
         return out;
     }
 
@@ -787,7 +944,7 @@ public final class Repo {
     }
 
     /** Path foto di cadangan menunjuk HP lama. Cocokkan lewat nama berkas ke foto yang sudah dipulihkan. */
-    private static String remapPhoto(String path, java.util.Map<String, String> photoMap) {
+    static String remapPhoto(String path, java.util.Map<String, String> photoMap) {
         if (path == null || path.isEmpty()) return "";
         if (photoMap != null) {
             String mapped = photoMap.get(path.substring(path.lastIndexOf('/') + 1));
@@ -824,6 +981,13 @@ public final class Repo {
                     if ("items".equals(t)) {
                         v.put("photo", remapPhoto(v.getAsString("photo"), photoMap));
                         v.put("receipt_photo", remapPhoto(v.getAsString("receipt_photo"), photoMap));
+                    } else if ("item_photos".equals(t)) {
+                        String path = remapPhoto(v.getAsString("path"), photoMap);
+                        if (path.isEmpty()) continue;
+                        v.put("path", path);
+                    } else if ("trash".equals(t)) {
+                        v.put("photo", remapPhoto(v.getAsString("photo"), photoMap));
+                        v.put("data", TrashBin.remap(v.getAsString("data"), photoMap));
                     }
                     d.insertOrThrow(t, null, v);
                 }

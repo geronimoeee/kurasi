@@ -329,4 +329,17 @@
         </LinearLayout>
     </FrameLayout>
 
+    <!-- menggantikan dock selama memilih banyak kartu -->
+    <LinearLayout
+        android:id="@+id/selectBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_margin="12dp"
+        android:background="@drawable/bg_stage"
+        android:clickable="true"
+        android:orientation="vertical"
+        android:padding="12dp"
+        android:visibility="gone" />
+
 </androidx.coordinatorlayout.widget.CoordinatorLayout>
