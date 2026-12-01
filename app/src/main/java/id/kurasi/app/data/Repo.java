@@ -196,13 +196,15 @@ public final class Repo {
     }
 
     // Pilihan urutan daftar item
-    public static final int SORT_NEWEST = 0, SORT_SCORE = 1, SORT_PRICE = 2, SORT_NAME = 3;
+    public static final int SORT_NEWEST = 0, SORT_SCORE = 1, SORT_PRICE = 2, SORT_NAME = 3, SORT_OLDEST = 4;
 
     private static String orderBy(int sort) {
         switch (sort) {
             case SORT_SCORE: return "i.score DESC, i.name COLLATE NOCASE ASC";
             case SORT_PRICE: return "i.value DESC, i.name COLLATE NOCASE ASC";
             case SORT_NAME: return "i.name COLLATE NOCASE ASC";
+            // paling lama dimiliki dulu; yang tanggal belinya kosong ditaruh paling akhir
+            case SORT_OLDEST: return "i.acquired_at<=0, i.acquired_at ASC, i.name COLLATE NOCASE ASC";
             default: return "i.created_at DESC, i._id DESC";
         }
     }

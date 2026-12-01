@@ -384,6 +384,7 @@ public class SettingsActivity extends ScrollScreenActivity {
             return "Gagal menulis ke " + where + " pada " + Fmt.date(failed) + ". Ketuk untuk memilih ulang.";
         }
         return "Ke " + where + ". " + (done > 0 ? "Terakhir " + Fmt.date(done) + "."
+                : Repo.get(this).firstItemAt() > 0 ? "Belum ada cadangan tersimpan."
                 : "Cadangan pertama dibuat setelah ada item.");
     }
 

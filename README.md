@@ -8,6 +8,22 @@ pencapaian, serta catatan nilai, nota, dan garansi.
 Dibuat sebagai proyek akhir mata kuliah Mobile Programming. Native Android, Java + XML, database SQLite, tanpa
 backend. Internet hanya dipakai untuk mengecek dan mengunduh pembaruan dari GitHub Releases (lihat `docs/PEMBARUAN.md`).
 
+## Tampilan
+
+Diambil dari emulator dengan data contoh.
+
+| Binder | Kartu | Pajang koleksi | Menu |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/10-binder.png" width="200" alt="Binder"> | <img src="docs/screenshots/11-card.png" width="200" alt="Halaman kartu"> | <img src="docs/screenshots/12-showcase.png" width="200" alt="Pajang koleksi"> | <img src="docs/screenshots/40-menu.png" width="200" alt="Menu"> |
+
+| Label QR | Pinjamkan | Peminjaman | Cek koleksi |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/20-label.png" width="200" alt="Label QR"> | <img src="docs/screenshots/21-loan-sheet.png" width="200" alt="Lembar peminjaman"> | <img src="docs/screenshots/30-loans.png" width="200" alt="Daftar peminjaman"> | <img src="docs/screenshots/31-audit.png" width="200" alt="Cek koleksi"> |
+
+| Statistik | Wishlist | Kelola koleksi | Kunci PIN |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/23-stats.png" width="200" alt="Statistik"> | <img src="docs/screenshots/50-wishlist.png" width="200" alt="Wishlist"> | <img src="docs/screenshots/52-collections.png" width="200" alt="Kelola koleksi"> | <img src="docs/screenshots/61-lock.png" width="200" alt="Layar kunci PIN"> |
+
 ## Fitur
 
 | Fitur | Penjelasan |
@@ -21,8 +37,8 @@ backend. Internet hanya dipakai untuk mengecek dan mengunduh pembaruan dari GitH
 | Scan dan pinjam | Scan QR di barang untuk membuka kartunya atau mencatat peminjaman dan pengembalian. |
 | Peminjaman | Daftar pinjaman yang berjalan, terlambat, dan sudah kembali, dengan kirim pengingat dan perpanjang tempo. |
 | Cek koleksi | Scan label satu per satu untuk memastikan barang masih ada, lalu lihat yang belum ditemukan. |
-| Statistik | Total pengeluaran, nilai sekarang, per koleksi, grafik 6 bulan, batas bulanan, dan kartu statistik untuk dibagikan. |
-| Wishlist | Barang incaran dengan target harga. Notifikasi saat harga di bawah target. |
+| Statistik | Total pengeluaran, nilai sekarang, per koleksi, grafik 6 bulan, batas bulanan, 5 barang dengan nilai tertinggi dan paling naik, serta kartu statistik untuk dibagikan. |
+| Wishlist | Barang incaran dengan target harga. Notifikasi saat harga di bawah target. Daftarnya bisa dibagikan sebagai teks. |
 | Pencapaian | Level kolektor (XP), lencana, dan progres set (misalnya satu seri buku). |
 | Nilai, nota, garansi | Riwayat nilai item, foto nota, dan hitung mundur garansi dengan pengingat. |
 | Pengingat | Pinjaman jatuh tempo, garansi hampir habis, batas pengeluaran bulanan, dan cadangan data (WorkManager, harian). |

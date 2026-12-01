@@ -53,7 +53,7 @@ Sudah ada. Setiap item punya foto sendiri: di form item ada tombol Galeri dan Ka
 ## Untuk setor ke web dosen
 
 - [ ] Rekam video demo singkat.
-- [ ] Ambil screenshot sendiri (sudah ada 9 di `docs/screenshots` dari emulator).
+- [ ] Ambil screenshot sendiri (di `docs/screenshots` sudah ada screenshot dari emulator; `72-scan.png` masih tampilan lama, ambil ulang di HP).
 - [ ] Gambar ulang activity diagram dengan notasi UML (isi dari `docs/activity-diagrams.md`).
 - [ ] Isi Nama, Nama App, dan Deskripsi di form.
 

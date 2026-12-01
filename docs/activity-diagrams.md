@@ -25,7 +25,10 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A([Mulai]) --> B[Tekan tombol plus]
+    A([Mulai]) --> P{Cara menambah}
+    P -- Tombol plus atau pintasan ikon --> B[Buka form item kosong]
+    P -- Duplikat item dari halaman kartu --> Q[Buka form berisi salinan data barang]
+    Q --> C
     B --> C[Pilih koleksi dan status]
     C --> D[Isi foto, nama, harga, kondisi, tanggal]
     D --> E[Form field dibuat otomatis dari field koleksi]
@@ -67,7 +70,10 @@ flowchart TD
 flowchart TD
     A([Mulai]) --> B[Buka halaman kartu]
     B --> C[Tekan Bagikan]
-    C --> D[Gambar kartu di Canvas ukuran besar]
+    C --> I{Tombol mata aktif?}
+    I -- Ya --> J[Samarkan angka rupiah]
+    I -- Tidak --> D
+    J --> D[Gambar kartu di Canvas ukuran besar]
     D --> E[Simpan PNG ke folder cache]
     E --> F[Buat URI lewat FileProvider]
     F --> G[Tampilkan menu bagikan Android]
@@ -149,12 +155,15 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A([Worker berjalan tiap 24 jam]) --> B{Notifikasi aktif?}
+    A([Worker berjalan tiap 24 jam]) --> M[Perbarui skor kartu dan widget]
+    M --> N[Jalankan cadangan otomatis kalau sudah waktunya, lihat diagram 15]
+    N --> B{Notifikasi aktif?}
     B -- Tidak --> Z([Selesai])
     B -- Ya --> C[Cek pinjaman jatuh tempo besok atau terlambat]
     C --> D[Cek garansi 30 hari dan 7 hari sebelum habis]
     D --> E[Cek pengeluaran bulan ini terhadap batas 80% dan 100%]
-    E --> F{Pengingat ini sudah dikirim?}
+    E --> O[Cek data yang belum dicadangkan 14 hari dan versi baru aplikasi]
+    O --> F{Pengingat ini sudah dikirim?}
     F -- Ya --> G[Lewati]
     F -- Tidak --> H[Kirim notifikasi dan tandai terkirim]
     G --> Z
@@ -178,4 +187,99 @@ flowchart TD
     H -- Ya --> G
     H -- Tidak --> I[Tampilkan PIN salah] --> F
     G --> J([Selesai])
+```
+
+## 11. Mengelola peminjaman
+
+```mermaid
+flowchart TD
+    A([Mulai]) --> B[Buka Menu, Peminjaman]
+    B --> C[Tampilkan jumlah dipinjam, terlambat, dan kembali]
+    C --> D{Aksi}
+    D -- Pinjamkan barang --> E[Cari dan pilih barang di rak]
+    E --> F[Isi peminjam dan lama pinjam, lalu simpan]
+    D -- Ketuk pinjaman berjalan --> G{Pilihan}
+    G -- Sudah kembali --> H[Catat tanggal kembali]
+    G -- Kirim pengingat --> I[Bagikan pesan ke peminjam]
+    G -- Perpanjang --> J[Mundurkan jatuh tempo 7 hari]
+    G -- Buka kartu --> K[Tampilkan halaman kartu]
+    D -- Riwayat --> L[Tampilkan pinjaman yang sudah kembali]
+    F --> Z([Selesai])
+    H --> Z
+    I --> Z
+    J --> Z
+    K --> Z
+    L --> Z
+```
+
+## 12. Cek koleksi
+
+```mermaid
+flowchart TD
+    A([Mulai]) --> B[Buka Menu, Cek koleksi]
+    B --> C[Pilih semua koleksi atau satu koleksi]
+    C --> D{Cara menandai}
+    D -- Scan QR beruntun --> E{Label milik barang yang dicek?}
+    E -- Tidak --> F[Tampilkan alasannya] --> D
+    E -- Ya --> G{Tercatat dipinjam?}
+    G -- Ya --> H{Sudah kembali?}
+    H -- Ya --> I[Catat kembali dan tandai ditemukan]
+    H -- Tidak --> D
+    G -- Tidak --> J[Tandai ditemukan]
+    D -- Centang manual --> J
+    I --> K{Selesaikan cek?}
+    J --> K
+    K -- Belum --> D
+    K -- Ya --> L[Tampilkan ringkasan]
+    L --> M[Simpan hasil atau bagikan daftar yang belum ditemukan]
+    M --> N([Selesai])
+```
+
+## 13. Pajang koleksi
+
+```mermaid
+flowchart TD
+    A([Mulai]) --> B[Buka Menu, Pajang koleksi]
+    B --> C[Tampilkan kartu barang yang dimiliki, urut skor]
+    C --> D{Aksi}
+    D -- Geser --> E[Tampilkan kartu berikutnya] --> D
+    D -- Saring tier --> F[Tampilkan kartu tier itu saja] --> D
+    D -- Ketuk kartu --> G[Balik kartu] --> D
+    D -- Putar otomatis --> H[Ganti kartu tiap 3,5 detik, layar tetap menyala] --> D
+    D -- Bagikan --> I[Bagikan kartu sebagai gambar] --> D
+    D -- Tutup --> J([Selesai])
+```
+
+## 14. Membuat laporan PDF
+
+```mermaid
+flowchart TD
+    A([Mulai]) --> B[Buka Pengaturan, Laporan koleksi]
+    B --> C{Sertakan nilai rupiah?}
+    C -- Ya --> D[Susun halaman A4 dengan nilai]
+    C -- Tidak --> E[Susun halaman A4 tanpa nilai]
+    D --> F[Simpan PDF ke cache]
+    E --> F
+    F --> G[Tampilkan menu bagikan Android]
+    G --> H([Selesai])
+```
+
+## 15. Cadangan otomatis
+
+```mermaid
+flowchart TD
+    A([Pemeriksaan harian atau Cadangkan sekarang]) --> B{Folder sudah dipilih?}
+    B -- Tidak --> Z([Selesai])
+    B -- Ya --> C{Sudah 7 hari atau diminta sekarang?}
+    C -- Tidak --> Z
+    C -- Ya --> D{Ada item?}
+    D -- Tidak --> Z
+    D -- Ya --> E[Tulis ZIP berisi data dan foto ke folder]
+    E --> F{Berhasil?}
+    F -- Tidak --> G[Hapus berkas setengah jadi dan catat kegagalan]
+    G --> H[Pemeriksaan harian mengirim notifikasi gagal]
+    F -- Ya --> I[Catat waktu cadangan]
+    I --> J[Sisakan 3 cadangan otomatis terbaru]
+    H --> Z
+    J --> Z
 ```

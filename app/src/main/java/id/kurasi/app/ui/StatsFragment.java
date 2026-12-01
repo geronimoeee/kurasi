@@ -24,9 +24,12 @@ import java.util.Calendar;
 import java.util.List;
 
 import id.kurasi.app.R;
+import id.kurasi.app.data.Models;
+import id.kurasi.app.data.Models.Item;
 import id.kurasi.app.data.Models.Stat;
 import id.kurasi.app.data.Repo;
 import id.kurasi.app.util.Fmt;
+import id.kurasi.app.util.ItemRank;
 import id.kurasi.app.util.Neo;
 import id.kurasi.app.util.Prefs;
 import id.kurasi.app.util.Rarity;
@@ -34,6 +37,7 @@ import id.kurasi.app.util.StatsCard;
 
 /** Ringkasan pengeluaran: total, batas bulanan, per koleksi, grafik 6 bulan, dan kartu untuk dibagikan. */
 public class StatsFragment extends ScreenFragment {
+    private static final int TOP = 5;
     private Repo repo;
     private LinearLayout content;
     /** Mengikuti tombol mata: angka rupiah diganti titik-titik. */
@@ -136,6 +140,7 @@ public class StatsFragment extends ScreenFragment {
         buildPerCollection();
         buildMonthly();
         buildCounters();
+        buildTop();
 
         TextView share = Ui.button(ctx(), "Bagikan kartu statistik", 0, v -> shareCard(spend, value, owned));
         content.addView(share, Ui.fullWidth(ctx(), 58, 24));
@@ -329,6 +334,55 @@ public class StatsFragment extends ScreenFragment {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(18);
         content.addView(row, lp);
+    }
+
+    /** Barang yang dimiliki dengan nilai tertinggi, lalu yang nilainya paling naik. */
+    private void buildTop() {
+        List<Item> owned = repo.items(0, Models.S_OWNED, null);
+        List<Item> valuable = ItemRank.mostValuable(owned, TOP);
+        if (!valuable.isEmpty()) {
+            content.addView(Ui.label(ctx(), "Nilai tertinggi"));
+            for (int i = 0; i < valuable.size(); i++) {
+                Item it = valuable.get(i);
+                addTopRow(i, it, hidden ? "••••" : Fmt.jt(it.value));
+            }
+        }
+        List<Item> gain = ItemRank.biggestGain(owned, TOP);
+        if (!gain.isEmpty()) {
+            content.addView(Ui.label(ctx(), "Nilai paling naik"));
+            for (int i = 0; i < gain.size(); i++) {
+                Item it = gain.get(i);
+                addTopRow(i, it, hidden ? "••••" : "+" + Fmt.jt(it.value - it.price));
+            }
+        }
+    }
+
+    private void addTopRow(int index, Item it, String amount) {
+        LinearLayout row = new LinearLayout(ctx());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(Neo.flat(ctx(), Neo.PAPER, 16));
+        row.setPadding(dp(8), dp(8), dp(14), dp(8));
+        row.setOnClickListener(v ->
+                startActivity(new Intent(ctx(), CardActivity.class).putExtra("id", it.id)));
+        row.addView(Ui.thumb(ctx(), it.photo), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        TextView name = new TextView(ctx(), null, 0, R.style.Neo_Body);
+        name.setText((index + 1) + ". " + it.name);
+        name.setTextSize(14);
+        name.setMaxLines(2);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        nl.setMarginStart(dp(10));
+        row.addView(name, nl);
+        TextView value = new TextView(ctx(), null, 0, R.style.Neo_Mono);
+        value.setText(amount.toUpperCase(java.util.Locale.ROOT));
+        LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        vl.setMarginStart(dp(8));
+        row.addView(value, vl);
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rl.topMargin = dp(index == 0 ? 0 : 8);
+        content.addView(row, rl);
     }
 
     private View counter(String num, String label, int color) {

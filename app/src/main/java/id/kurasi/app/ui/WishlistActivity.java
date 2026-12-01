@@ -18,6 +18,7 @@ import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.ImageStore;
 import id.kurasi.app.util.Neo;
 import id.kurasi.app.util.Prefs;
+import id.kurasi.app.util.WishlistText;
 
 /** Barang incaran dengan target harga. Notifikasi dikirim saat harga di bawah target. */
 public class WishlistActivity extends ScrollScreenActivity {
@@ -79,6 +80,17 @@ public class WishlistActivity extends ScrollScreenActivity {
 
         content.addView(Ui.button(this, "+ Barang incaran", 0, v ->
                 startActivity(new Intent(this, ItemFormActivity.class).putExtra("wishlist", true))), Ui.fullWidth(this, 58, 24));
+        if (!items.isEmpty()) {
+            content.addView(Ui.button(this, "Bagikan wishlist", 1, v -> share(items)), Ui.fullWidth(this, 54, 12));
+        }
+    }
+
+    private void share(List<Item> items) {
+        boolean hidden = Prefs.hideValue(this);
+        if (hidden) toast("Angka rupiah disembunyikan, mengikuti tombol mata");
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, WishlistText.build(items, !hidden));
+        startActivity(Intent.createChooser(send, "Bagikan wishlist"));
     }
 
     private LinearLayout row(Item it) {

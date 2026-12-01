@@ -42,7 +42,9 @@ import id.kurasi.app.util.Rarity;
 
 /** Layar utama: ringkasan koleksi di panel atas, lalu grid kartu yang bisa disaring, dicari, dan diurutkan. */
 public class BinderFragment extends ScreenFragment {
-    private static final String[] SORT_LABELS = {"Terbaru", "Skor tertinggi", "Harga tertinggi", "Nama A-Z"};
+    // urutannya mengikuti Repo.SORT_*
+    private static final String[] SORT_LABELS = {"Terbaru", "Skor tertinggi", "Harga tertinggi", "Nama A-Z",
+            "Paling lama dimiliki"};
     private static final String[] STATUS_LABELS = {"Semua", "Dimiliki", "Dipinjam", "Terjual"};
 
     private Repo repo;
