@@ -28,6 +28,7 @@ import id.kurasi.app.data.Models.Item;
 import id.kurasi.app.data.Models.Loan;
 import id.kurasi.app.data.Repo;
 import id.kurasi.app.util.AuditSession;
+import id.kurasi.app.util.LoanReceipt;
 import id.kurasi.app.util.Neo;
 import id.kurasi.app.util.Prefs;
 import id.kurasi.app.util.QrUtil;
@@ -110,7 +111,9 @@ public class AuditScanActivity extends BaseActivity {
         }
         String code = QrUtil.parse(text);
         if (code == null) {
-            show("QR ini bukan dari Kurasi.", Neo.PINK);
+            // bukti pinjam tidak membuktikan barangnya ada di rak, jadi tidak dihitung
+            show(LoanReceipt.codes(text) != null ? "Ini bukti pinjam. Scan label di barangnya."
+                    : "QR ini bukan dari Kurasi.", Neo.PINK);
             return;
         }
         Item it = repo.itemByCode(code);

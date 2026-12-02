@@ -179,6 +179,15 @@ public final class Prefs {
         sp(c).edit().putLong("auto_failed_at", at).apply();
     }
 
+    /** Nama pemilik yang ditulis di bukti pinjam, kosong kalau belum diisi. */
+    public static String ownerName(Context c) {
+        return sp(c).getString("owner_name", "");
+    }
+
+    public static void setOwnerName(Context c, String name) {
+        sp(c).edit().putString("owner_name", name == null ? "" : name.trim()).apply();
+    }
+
     // ---- cek koleksi
     /** Pengecekan yang sedang berjalan (lihat AuditSession), kosong kalau tidak ada. */
     public static String auditSession(Context c) {

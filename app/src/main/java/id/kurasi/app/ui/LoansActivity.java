@@ -198,6 +198,9 @@ public class LoansActivity extends ScrollScreenActivity {
             toast(l.itemName + " sudah kembali");
             rebuild();
         });
+        List<Loan> same = sameBorrower(l);
+        s.addButton(same.size() > 1 ? "Bukti pinjam " + same.size() + " barang (QR)" : "Bukti pinjam (QR)", 1,
+                () -> ReceiptSheet.show(this, same));
         s.addButton("Kirim pengingat", 1, () -> remind(l));
         s.addButton("Masukkan ke kalender", 1, () -> LoanCalendar.add(this, l, l.itemName));
         long next = DueDate.extend(l.dueAt, System.currentTimeMillis());
@@ -208,6 +211,17 @@ public class LoansActivity extends ScrollScreenActivity {
         });
         s.addButton("Buka kartu", 1, () -> openCard(l.itemId));
         s.show();
+    }
+
+    /** Semua pinjaman berjalan atas nama peminjam yang sama, supaya cukup satu bukti untuk semuanya. */
+    private List<Loan> sameBorrower(Loan l) {
+        List<Loan> out = new ArrayList<>();
+        String who = l.borrower.trim();
+        for (Loan x : Repo.get(this).activeLoans()) {
+            if (x.borrower.trim().equalsIgnoreCase(who)) out.add(x);
+        }
+        if (out.isEmpty()) out.add(l);
+        return out;
     }
 
     private void openCard(long itemId) {

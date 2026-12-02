@@ -12,6 +12,7 @@ import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -55,6 +56,9 @@ public final class LoanSheet {
                 repo.returnLoan(active.id);
                 if (onDone != null) onDone.run();
             });
+            active.itemName = item.name;
+            active.itemCode = item.code;
+            sheet.addButton("Bukti pinjam (QR)", 1, () -> ReceiptSheet.show(a, Collections.singletonList(active)));
             sheet.show();
             return sheet;
         }

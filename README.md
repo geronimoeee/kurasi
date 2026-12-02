@@ -43,6 +43,7 @@ Diambil dari emulator dengan data contoh.
 | Linimasa | Perjalanan satu barang: dibeli, dinilai, dipinjam, kembali, dan dijual. |
 | Catatan kepemilikan | Lembar PDF satu barang berisi foto, data, nota, dan QR, dengan atau tanpa angka rupiah. |
 | Scan beruntun | Scan beberapa label, lalu pinjamkan atau kembalikan sekaligus. |
+| Bukti pinjam | QR berisi teks biasa (barang, peminjam, pemilik, tanggal kembali) yang terbaca kamera HP peminjam tanpa aplikasi dan tanpa internet. Bisa dibagikan sebagai gambar, dan discan di Kurasi saat barang kembali. |
 | Penjualan | Riwayat barang terjual, hasil, dan untung rugi per bulan. Belanja per toko ada di Analitik. |
 | Saringan lanjutan | Kondisi, rentang harga, punya foto, dan masih bergaransi. |
 | Rangkuman tahunan | Gambar ringkasan pembelian setahun yang bisa dibagikan, dari halaman Analitik. |

@@ -26,6 +26,7 @@ import id.kurasi.app.R;
 import id.kurasi.app.data.Models.Item;
 import id.kurasi.app.data.Models.Loan;
 import id.kurasi.app.data.Repo;
+import id.kurasi.app.util.LoanReceipt;
 import id.kurasi.app.util.Neo;
 import id.kurasi.app.util.QrUtil;
 import id.kurasi.app.util.ScanBasket;
@@ -123,6 +124,11 @@ public class BatchScanActivity extends BaseActivity {
     }
 
     private void handle(String text) {
+        List<String> receipt = LoanReceipt.codes(text);
+        if (receipt != null) {
+            addReceipt(receipt);
+            return;
+        }
         String code = QrUtil.parse(text);
         if (code == null) {
             show("QR ini bukan dari Kurasi.", Neo.PINK);
@@ -151,6 +157,23 @@ public class BatchScanActivity extends BaseActivity {
                 break;
             default:
                 show(it.name + " tidak ada di tangan (terjual atau wishlist).", Neo.ORANGE);
+        }
+    }
+
+    /** Semua barang di satu bukti pinjam masuk daftar sekaligus. */
+    private void addReceipt(List<String> codes) {
+        int added = 0;
+        for (String code : codes) {
+            Item it = repo.itemByCode(code);
+            if (it != null && basket.add(it) == ScanBasket.Result.ADDED) added++;
+        }
+        if (added > 0) {
+            scanner.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            show("Dari bukti pinjam: " + added + " barang masuk daftar.", Neo.MINT);
+            refresh();
+        } else {
+            show(returning ? "Barang di bukti ini sudah di daftar atau tidak sedang dipinjam."
+                    : "Bukti pinjam berisi barang yang sedang dipinjam. Scan label barangnya.", Neo.ORANGE);
         }
     }
 

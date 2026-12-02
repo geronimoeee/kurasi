@@ -50,9 +50,11 @@ kolom "Ucapkan" hanya contoh, ganti dengan gaya bicaramu sendiri.
 | Label QR, pilih ukuran, bagikan PDF | "Label QR dicetak lalu ditempel di barang aslinya." |
 | Halaman Scan, arahkan ke label | "Sekali scan, kartunya terbuka." |
 | Pinjamkan: nama dari saran, pilih tanggal | "Peminjam dan tempo dicatat. Nama yang pernah dipakai disarankan." |
+| Bukti pinjam (QR), scan dengan kamera HP lain | "Peminjam cukup men-scan bukti ini dengan kamera biasa, tanpa memasang aplikasi dan tanpa internet." |
 | Menu, Peminjaman | "Semua pinjaman ada di sini, lengkap dengan yang terlambat." |
 | Kirim pengingat, Masukkan ke kalender | "Bisa mengirim pengingat atau memasukkan tempo ke kalender." |
 | Scan untuk pinjamkan atau mengembalikan | "Banyak barang bisa discan beruntun." |
+| Halaman Scan, arahkan ke bukti pinjam | "Saat barang dikembalikan, scan buktinya dan semua barang di dalamnya langsung ditandai kembali." |
 | Menu, Cek koleksi | "Cek koleksi memastikan semua barang masih ada, lalu menunjukkan yang belum ditemukan." |
 
 ## 5. Nilai, garansi, dan wishlist (sekitar 1,5 menit)

@@ -18,15 +18,20 @@ import androidx.core.content.ContextCompat;
 import com.journeyapps.barcodescanner.BarcodeCallback;
 import com.journeyapps.barcodescanner.DecoratedBarcodeView;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import id.kurasi.app.R;
 import id.kurasi.app.data.Models;
 import id.kurasi.app.data.Models.Item;
 import id.kurasi.app.data.Models.Loan;
 import id.kurasi.app.data.Repo;
 import id.kurasi.app.util.Fmt;
+import id.kurasi.app.util.LoanReceipt;
 import id.kurasi.app.util.Neo;
 import id.kurasi.app.util.QrUtil;
 import id.kurasi.app.util.Rarity;
+import id.kurasi.app.widget.KurasiWidget;
 
 /** Pindai QR di barang: buka kartunya atau catat peminjaman/pengembalian. */
 public class ScanFragment extends ScreenFragment {
@@ -67,24 +72,34 @@ public class ScanFragment extends ScreenFragment {
                 torch.setContentDescription(on[0] ? "Matikan senter" : "Nyalakan senter");
             });
         }
-        BarcodeCallback cb = result -> {
-            if (busy || result.getText() == null) return;
-            String code = QrUtil.parse(result.getText());
-            if (code == null) {
-                warn("QR ini bukan dari Kurasi. Arahkan ke label QR yang dicetak dari aplikasi ini.");
-                return;
-            }
-            Item it = repo.itemByCode(code);
-            if (it == null) {
-                warn("Kartu " + code + " tidak ada di binder ini, mungkin sudah dihapus.");
-                return;
-            }
-            busy = true;
-            scanner.pause();
-            showFound(it);
-        };
+        BarcodeCallback cb = result -> onRead(result.getText());
         scanner.decodeContinuous(cb);
         return root;
+    }
+
+    /** Isi QR yang terbaca: label barang, atau bukti pinjam yang ditunjukkan peminjam. */
+    private void onRead(String text) {
+        if (busy || text == null) return;
+        List<String> receipt = LoanReceipt.codes(text);
+        if (receipt != null) {
+            busy = true;
+            scanner.pause();
+            showReceipt(receipt);
+            return;
+        }
+        String code = QrUtil.parse(text);
+        if (code == null) {
+            warn("QR ini bukan dari Kurasi. Arahkan ke label QR yang dicetak dari aplikasi ini.");
+            return;
+        }
+        Item it = repo.itemByCode(code);
+        if (it == null) {
+            warn("Kartu " + code + " tidak ada di binder ini, mungkin sudah dihapus.");
+            return;
+        }
+        busy = true;
+        scanner.pause();
+        showFound(it);
     }
 
     /** Kembali ke halaman Binder di pager. */
@@ -126,6 +141,47 @@ public class ScanFragment extends ScreenFragment {
                 startActivity(new Intent(ctx(), CardActivity.class).putExtra("id", it.id)));
         s.onDismiss(() -> {
             if (keepBusy) return;
+            busy = false;
+            if (isAdded() && isResumed()) scanner.resume();
+        });
+        s.show();
+    }
+
+    /** Bukti pinjam yang ditunjukkan peminjam saat mengembalikan barang. */
+    private void showReceipt(List<String> codes) {
+        List<Item> items = new ArrayList<>();
+        for (String code : codes) {
+            Item it = repo.itemByCode(code);
+            if (it != null) items.add(it);
+        }
+        if (items.size() == 1) {
+            showFound(items.get(0));
+            return;
+        }
+        NeoSheet s = new NeoSheet(ctx(), "Bukti pinjam");
+        List<Loan> open = new ArrayList<>();
+        StringBuilder lines = new StringBuilder();
+        for (Item it : items) {
+            Loan l = repo.activeLoan(it.id);
+            if (l != null) open.add(l);
+            if (lines.length() > 0) lines.append("\n\n");
+            lines.append(it.code).append(" · ").append(it.name.toUpperCase(java.util.Locale.ROOT)).append('\n')
+                    .append(l != null ? "DIPINJAM " + l.borrower.toUpperCase(java.util.Locale.ROOT) : "SUDAH DI RAK");
+        }
+        TextView t = new TextView(ctx(), null, 0, items.isEmpty() ? R.style.Neo_Body : R.style.Neo_Mono);
+        t.setText(items.isEmpty()
+                ? "Barang di bukti ini tidak ada di binder. Mungkin buktinya dari HP lain, atau barangnya sudah dihapus."
+                : lines.toString());
+        s.body().addView(t);
+        if (!open.isEmpty()) {
+            s.addButton("Tandai " + open.size() + " barang kembali", 0, () -> {
+                for (Loan l : open) repo.returnLoan(l.id);
+                KurasiWidget.refresh(ctx());
+                toast(open.size() + " barang ditandai kembali");
+            });
+        }
+        s.addButton("Tutup", 1, null);
+        s.onDismiss(() -> {
             busy = false;
             if (isAdded() && isResumed()) scanner.resume();
         });

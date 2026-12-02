@@ -30,10 +30,25 @@ public final class QrUtil {
     }
 
     public static Bitmap bitmap(String content, int sizePx) {
+        return render(content, sizePx, ErrorCorrectionLevel.M, false);
+    }
+
+    /**
+     * QR untuk teks bebas yang dibaca dari layar, misalnya bukti pinjam. Koreksi galat rendah supaya modulnya
+     * tidak terlalu rapat, dan huruf di luar ASCII ditulis sebagai UTF-8 supaya terbaca benar di kamera HP.
+     */
+    public static Bitmap textBitmap(String content, int sizePx) {
+        boolean ascii = true;
+        for (int i = 0; i < content.length() && ascii; i++) ascii = content.charAt(i) < 128;
+        return render(content, sizePx, ErrorCorrectionLevel.L, !ascii);
+    }
+
+    private static Bitmap render(String content, int sizePx, ErrorCorrectionLevel level, boolean utf8) {
         try {
             Map<EncodeHintType, Object> hints = new EnumMap<>(EncodeHintType.class);
-            hints.put(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M);
+            hints.put(EncodeHintType.ERROR_CORRECTION, level);
             hints.put(EncodeHintType.MARGIN, 0);
+            if (utf8) hints.put(EncodeHintType.CHARACTER_SET, "UTF-8");
             BitMatrix m = new QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints);
             int w = m.getWidth(), h = m.getHeight();
             int[] px = new int[w * h];
