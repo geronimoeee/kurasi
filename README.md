@@ -24,9 +24,13 @@ Diambil dari emulator dengan data contoh.
 |:---:|:---:|:---:|:---:|
 | <img src="docs/screenshots/23-stats.png" width="200" alt="Statistik"> | <img src="docs/screenshots/50-wishlist.png" width="200" alt="Wishlist"> | <img src="docs/screenshots/52-collections.png" width="200" alt="Kelola koleksi"> | <img src="docs/screenshots/61-lock.png" width="200" alt="Layar kunci PIN"> |
 
-| Analitik | Naik, turun, dan komposisi |
+| Analitik | Naik, turun, dan komposisi | Penjualan | Bukti pinjam |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/32-analytics.png" width="200" alt="Grafik analitik koleksi"> | <img src="docs/screenshots/33-analytics-detail.png" width="200" alt="Perubahan nilai dan komposisi"> | <img src="docs/screenshots/26-sales.png" width="200" alt="Riwayat penjualan"> | <img src="docs/screenshots/34-receipt.png" width="200" alt="Bukti pinjam ber-QR"> |
+
+| Garansi | Linimasa |
 |:---:|:---:|
-| <img src="docs/screenshots/32-analytics.png" width="200" alt="Grafik analitik koleksi"> | <img src="docs/screenshots/33-analytics-detail.png" width="200" alt="Perubahan nilai dan komposisi"> |
+| <img src="docs/screenshots/24-warranty.png" width="200" alt="Daftar garansi"> | <img src="docs/screenshots/25-timeline.png" width="200" alt="Linimasa satu barang"> |
 
 ## Fitur
 
@@ -79,14 +83,15 @@ Diambil dari emulator dengan data contoh.
 
 ```
 app/src/main/java/id/kurasi/app/
-  data/    Models, Db (skema), Repo (semua query), Templates, SampleData
-  ui/      Activity per layar, Dock, NeoSheet, LoanSheet, Lock
-  ui/view/ CardRenderer (kartu di Canvas), CardView, ValueChartView, DonutView, GlassDock
-  util/    Rarity (rumus skor), Analytics, QrUtil, LabelPdf, ReportPdf, StatsCard, CsvExport, Backup,
-           AutoBackup, ImageStore, Fmt, Neo, Prefs
+  data/    Models, Db (skema), Repo (semua query), Templates, SampleData, TrashBin
+  ui/      Activity per layar, Dock, NeoSheet, LoanSheet, ReceiptSheet, TimelineSheet, Undo, Lock
+  ui/view/ CardRenderer (kartu di Canvas), CardView, ValueChartView, DonutView, ZoomImageView, GlassDock
+  util/    Rarity (rumus skor), Analytics, Sales, Recap, Warranty, Timeline, ItemFilter, LoanReceipt,
+           QrUtil, LabelPdf, ReportPdf, CertificatePdf, StatsCard, RecapCard, ReceiptCard, CsvExport,
+           Backup, AutoBackup, ImageStore, Fmt, Neo, Prefs
   notify/  Notifier, ReminderWorker
   widget/  KurasiWidget
-docs/      Activity diagram dan catatan rancangan
+docs/      Activity diagram, naskah video, dan catatan rancangan
 ```
 
 ## Skema database

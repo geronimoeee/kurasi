@@ -364,3 +364,77 @@ flowchart TD
     H -- Ya --> I[Simpan PNG dan buka menu bagikan] --> Z([Selesai])
     H -- Tidak --> Z
 ```
+
+## 20. Scan beruntun
+
+```mermaid
+flowchart TD
+    A([Mulai]) --> B[Buka Peminjaman, pilih Scan untuk pinjamkan atau mengembalikan]
+    B --> C[Scan label QR atau bukti pinjam]
+    C --> D{Barang bisa diproses?}
+    D -- Ya --> E[Masukkan ke daftar dan getar sekali]
+    D -- Tidak --> F[Tampilkan alasan: sudah di daftar, sedang dipinjam, atau tidak dipinjam]
+    E --> G{Masih ada barang?}
+    F --> G
+    G -- Ya --> C
+    G -- Tidak --> H{Mode}
+    H -- Pinjamkan --> I[Isi peminjam dan tempo sekali untuk semua barang] --> J[Catat semua pinjaman]
+    H -- Kembalikan --> K[Tandai semua barang di daftar kembali]
+    J --> Z([Selesai])
+    K --> Z
+```
+
+## 21. Bukti pinjam ber-QR
+
+```mermaid
+flowchart TD
+    A([Mulai]) --> B[Buka pinjaman yang berjalan, tekan Bukti pinjam]
+    B --> C[Kumpulkan semua pinjaman berjalan atas nama peminjam yang sama]
+    C --> D[Susun teks bukti: peminjam, pemilik, barang, tanggal pinjam dan kembali]
+    D --> E[Tampilkan QR teks biasa]
+    E --> F{Aksi}
+    F -->|Peminjam memindai| G[Kamera HP peminjam menampilkan teks bukti tanpa aplikasi dan internet]
+    F -- Bagikan gambar --> H[Gambar bukti PNG dan buka menu bagikan]
+    G --> I[Barang kembali, pemilik men-scan bukti di halaman Scan]
+    H --> I
+    I --> J[Baca kode barang dari teks bukti]
+    J --> K{Jumlah barang}
+    K -- Satu --> L[Buka lembar barang itu]
+    K -- Beberapa --> M[Tampilkan daftar dan tombol Tandai kembali]
+    L --> N[Tandai sudah kembali]
+    M --> N
+    N --> Z([Selesai])
+```
+
+## 22. Memulihkan cadangan dengan pratinjau
+
+```mermaid
+flowchart TD
+    A([Mulai]) --> B[Buka Pengaturan, Pulihkan data, pilih berkas]
+    B --> C[Baca ringkasan berkas tanpa mengubah data]
+    C --> D{Cadangan Kurasi?}
+    D -- Tidak --> E[Tampilkan pesan berkas tidak valid] --> Z([Selesai])
+    D -- Ya --> F[Tampilkan isi cadangan dan data di HP sekarang]
+    F --> G{Ganti semua data?}
+    G -- Tidak --> Z
+    G -- Ya --> H[Pulihkan data dan foto, hapus foto yang tidak terpakai]
+    H --> I[Perbarui layar dan widget] --> Z
+```
+
+## 23. Mengurungkan hapus atau jual
+
+```mermaid
+flowchart TD
+    A([Mulai]) --> B[Hapus item atau tandai terjual]
+    B --> C[Simpan cara membatalkannya selama 8 detik]
+    C --> D[Layar berikutnya menampilkan pesan dengan tombol Urungkan]
+    D --> E{Urungkan ditekan?}
+    E -- Ya --> F{Aksinya}
+    F -- Hapus --> G[Pulihkan dari tempat sampah]
+    F -- Jual --> H[Kembalikan status dimiliki dan buka lagi pinjaman yang tertutup]
+    G --> I[Muat ulang layar]
+    H --> I
+    E -- Tidak --> J[Tawaran hilang]
+    I --> Z([Selesai])
+    J --> Z
+```

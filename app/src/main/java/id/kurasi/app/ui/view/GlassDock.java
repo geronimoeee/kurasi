@@ -6,6 +6,7 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
@@ -48,6 +49,11 @@ public class GlassDock extends LinearLayout {
     private final RectF pill = new RectF();
     private final RectF lensBox = new RectF();
     private final Path clip = new Path();
+    // gradasi dibuat sekali dalam satuan 0..1 lalu diregangkan lewat matriks, supaya onDraw tidak membuat objek
+    private final LinearGradient sheenLight = unitGradient(0x88FFFFFF, 0x00FFFFFF);
+    private final LinearGradient sheenDark = unitGradient(0x30FFFFFF, 0x00FFFFFF);
+    private final LinearGradient lensGloss = unitGradient(0xA0FFFFFF, 0x00FFFFFF);
+    private final Matrix stretchMatrix = new Matrix();
     private Object blurNode; // RenderNode, disimpan sebagai Object supaya kelas ini aman dimuat di Android lama
 
     private final List<RecyclerView> lists = new ArrayList<>();
@@ -234,13 +240,31 @@ public class GlassDock extends LinearLayout {
                     animateScale(1f);
                     int target = up ? nearest(lensX) : Math.round(progress);
                     if (tapListener != null) tapListener.onSelected(target);
-                } else if (up && tapListener != null) {
-                    tapListener.onSelected(nearest(x));
+                } else if (up) {
+                    performClick();
+                    if (tapListener != null) tapListener.onSelected(nearest(x));
                 }
                 return true;
             default:
                 return super.onTouchEvent(e);
         }
+    }
+
+    /** Gradasi tegak dari y = 0 (warna [top]) sampai y = 1 (warna [bottom]). */
+    private static LinearGradient unitGradient(int top, int bottom) {
+        return new LinearGradient(0, 0, 0, 1, top, bottom, Shader.TileMode.CLAMP);
+    }
+
+    /** Regangkan gradasi satuan supaya mulai di [top] dan habis setelah [height] piksel. */
+    private void stretch(LinearGradient g, float top, float height) {
+        stretchMatrix.setScale(1, Math.max(1f, height));
+        stretchMatrix.postTranslate(0, top);
+        g.setLocalMatrix(stretchMatrix);
+    }
+
+    @Override
+    public boolean performClick() {
+        return super.performClick();
     }
 
     private void animateScale(float to) {
@@ -332,9 +356,9 @@ public class GlassDock extends LinearLayout {
         c.drawRect(pill, tint);
 
         // kilau di bagian atas: putih memudar ke bening
-        int glow = darkTheme ? 0x30 : 0x88;
-        sheen.setShader(new LinearGradient(0, pill.top, 0, pill.top + pill.height() * 0.6f,
-                (glow << 24) | 0xFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+        LinearGradient glow = darkTheme ? sheenDark : sheenLight;
+        stretch(glow, pill.top, pill.height() * 0.6f);
+        sheen.setShader(glow);
         c.drawRect(pill, sheen);
         c.restore();
 
@@ -355,8 +379,8 @@ public class GlassDock extends LinearLayout {
             lens.setShader(null);
             lens.setColor(dragging ? 0xB8C3B1F5 : 0xE6C3B1F5);
             c.drawRoundRect(lensBox, ry, ry, lens);
-            lens.setShader(new LinearGradient(0, lensBox.top, 0, lensBox.centerY(),
-                    0xA0FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+            stretch(lensGloss, lensBox.top, lensBox.height() / 2);
+            lens.setShader(lensGloss);
             c.drawRoundRect(lensBox, ry, ry, lens);
             lensRim.setStrokeWidth(dp(1.5f));
             lensRim.setColor((0xCC << 24) | (Neo.INK & 0x00FFFFFF));

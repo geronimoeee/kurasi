@@ -24,6 +24,7 @@ public class CardAdapter extends RecyclerView.Adapter<CardAdapter.VH> {
     private final List<Item> items = new ArrayList<>();
     private final OnClick click, longClick;
     /** Id kartu terpilih, atau null kalau tidak sedang memilih banyak. */
+    private static final Object PICK_CHANGED = new Object();
     private java.util.Set<Long> picked;
 
     public CardAdapter(OnClick click, OnClick longClick) {
@@ -33,9 +34,12 @@ public class CardAdapter extends RecyclerView.Adapter<CardAdapter.VH> {
 
     public void setPicked(java.util.Set<Long> ids) {
         picked = ids;
-        notifyDataSetChanged();
+        // payload membuat kartu yang sama dipakai ulang, jadi tanda pilih berganti tanpa animasi pudar
+        notifyItemRangeChanged(0, getItemCount(), PICK_CHANGED);
     }
 
+    /** Daftar diganti seluruhnya setiap saringan atau urutan berubah, jadi menghitung selisihnya tidak sepadan. */
+    @android.annotation.SuppressLint("NotifyDataSetChanged")
     public void submit(List<Item> list) {
         items.clear();
         items.addAll(list);

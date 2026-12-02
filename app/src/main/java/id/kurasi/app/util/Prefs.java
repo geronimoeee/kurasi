@@ -81,6 +81,7 @@ public final class Prefs {
     }
 
     /** Sisa jeda (milidetik) sebelum PIN boleh dicoba lagi, 0 kalau boleh sekarang. */
+    @android.annotation.SuppressLint("ApplySharedPref") // jeda PIN harus tersimpan seketika, sama seperti pinFailed
     public static long pinWaitMs(Context c) {
         long wait = sp(c).getLong("pin_wait", 0);
         long start = sp(c).getLong("pin_wait_start", 0);
@@ -91,6 +92,7 @@ public final class Prefs {
     }
 
     /** Catat satu PIN salah. Disimpan seketika supaya menutup paksa aplikasi tidak menghapus hitungannya. */
+    @android.annotation.SuppressLint("ApplySharedPref")
     public static void pinFailed(Context c) {
         int fails = sp(c).getInt("pin_fails", 0) + 1;
         sp(c).edit().putInt("pin_fails", fails)

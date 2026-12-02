@@ -17,7 +17,8 @@ import java.util.List;
 import id.kurasi.app.R;
 import id.kurasi.app.util.Neo;
 
-/** Satu tombol pilihan bergaris tipis. Saat diketuk, daftar pilihan turun ke bawah. */
+/** Satu tombol pilihan bergaris tipis. Saat diketuk, daftar pilihan turun ke bawah. Hanya dibuat lewat kode. */
+@android.annotation.SuppressLint("ViewConstructor")
 public class Dropdown extends LinearLayout {
     public interface OnPick {
         void pick(int index);
