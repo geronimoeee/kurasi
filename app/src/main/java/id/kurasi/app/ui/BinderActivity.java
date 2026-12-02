@@ -116,6 +116,13 @@ public class BinderActivity extends BaseActivity {
         }
     }
 
+    @Override
+    protected void onUndone() {
+        for (Fragment page : getSupportFragmentManager().getFragments()) {
+            if (page instanceof Refreshable) ((Refreshable) page).refresh();
+        }
+    }
+
     public void goToPage(int page) {
         pager.setCurrentItem(page, true);
     }

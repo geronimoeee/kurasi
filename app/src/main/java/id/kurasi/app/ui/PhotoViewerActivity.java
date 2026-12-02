@@ -20,10 +20,11 @@ import id.kurasi.app.R;
 import id.kurasi.app.data.ItemPhotos;
 import id.kurasi.app.data.Models.Item;
 import id.kurasi.app.data.Repo;
+import id.kurasi.app.ui.view.ZoomImageView;
 import id.kurasi.app.util.ImageStore;
 import id.kurasi.app.util.Neo;
 
-/** Foto item selayar penuh, digeser untuk pindah foto. */
+/** Foto item selayar penuh: digeser untuk pindah foto, dicubit atau diketuk dua kali untuk memperbesar. */
 public class PhotoViewerActivity extends BaseActivity {
     static final String EXTRA_ITEM = "item", EXTRA_INDEX = "index";
 
@@ -105,9 +106,7 @@ public class PhotoViewerActivity extends BaseActivity {
         @NonNull
         @Override
         public Page onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            ImageView view = new ImageView(parent.getContext());
-            // utuh di layar, perbandingannya tetap
-            view.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            ImageView view = new ZoomImageView(parent.getContext());
             view.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT));
             return new Page(view);

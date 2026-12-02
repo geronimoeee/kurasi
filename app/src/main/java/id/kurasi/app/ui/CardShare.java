@@ -19,9 +19,13 @@ final class CardShare {
     private CardShare() {}
 
     static void share(Activity a, CardRenderer.Data data, String caption) {
-        Bitmap bmp = CardRenderer.toBitmap(a, data, 1000);
+        sharePng(a, CardRenderer.toBitmap(a, data, 1000), "kartu_" + data.code + ".png", caption, "Bagikan kartu");
+    }
+
+    /** Simpan [bmp] sebagai PNG di cache lalu buka menu bagikan. */
+    static void sharePng(Activity a, Bitmap bmp, String fileName, String caption, String chooser) {
         File dir = new File(a.getCacheDir(), "share");
-        File f = new File(dir, "kartu_" + data.code + ".png");
+        File f = new File(dir, fileName);
         // mengompres PNG cukup berat, jadi dikerjakan di thread latar
         new Thread(() -> {
             //noinspection ResultOfMethodCallIgnored
@@ -33,26 +37,31 @@ final class CardShare {
                 return;
             }
             a.runOnUiThread(() -> {
-                if (!a.isFinishing() && !a.isDestroyed()) open(a, f, caption);
+                if (!a.isFinishing() && !a.isDestroyed()) open(a, f, caption, chooser);
             });
         }).start();
     }
 
-    private static void open(Activity a, File f, String caption) {
+    private static void open(Activity a, File f, String caption, String chooser) {
+        shareFile(a, f, "image/png", caption, chooser);
+    }
+
+    /** Buka menu bagikan untuk berkas di folder cache/share. */
+    static void shareFile(Activity a, File f, String mime, String caption, String chooser) {
         try {
             Uri uri = FileProvider.getUriForFile(a, a.getPackageName() + ".files", f);
             Intent send = new Intent(Intent.ACTION_SEND)
-                    .setType("image/png")
+                    .setType(mime)
                     .putExtra(Intent.EXTRA_STREAM, uri)
                     .putExtra(Intent.EXTRA_TEXT, caption)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            a.startActivity(Intent.createChooser(send, "Bagikan kartu"));
+            a.startActivity(Intent.createChooser(send, chooser));
         } catch (RuntimeException e) {
             failed(a);
         }
     }
 
     private static void failed(Activity a) {
-        Toast.makeText(a, "Gagal membagikan kartu", Toast.LENGTH_SHORT).show();
+        Toast.makeText(a, "Gagal membagikan berkas", Toast.LENGTH_SHORT).show();
     }
 }

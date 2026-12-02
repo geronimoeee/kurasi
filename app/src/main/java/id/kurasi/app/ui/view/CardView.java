@@ -2,12 +2,17 @@ package id.kurasi.app.ui.view;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.util.AttributeSet;
 import android.view.View;
 
 import id.kurasi.app.util.Neo;
+import id.kurasi.app.util.Rarity;
 
 /** View kartu koleksi. Mode compact dipakai di grid Binder, mode penuh di halaman kartu (bisa dibalik). */
 public class CardView extends View {
@@ -21,6 +26,13 @@ public class CardView extends View {
     private boolean animating;
     /** Mode pilih banyak: null = tidak sedang memilih, selain itu kartu ini terpilih atau tidak. */
     private Boolean picked;
+    private boolean favorite;
+    /** Kemiringan HP untuk kilau foil, -1 sampai 1. */
+    private float tiltX, tiltY;
+    private final Paint shine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Matrix shineMove = new Matrix();
+    private Shader shineShader;
+    private final Path star = new Path();
 
     public CardView(Context c) {
         super(c);
@@ -44,10 +56,75 @@ public class CardView extends View {
 
     public void setPicked(Boolean value) {
         picked = value;
-        String base = describe(data);
-        setContentDescription(value == null || base == null ? base
-                : base + (value ? ", dipilih" : ", belum dipilih"));
+        describeState();
         invalidate();
+    }
+
+    public void setFavorite(boolean value) {
+        favorite = value;
+        describeState();
+        invalidate();
+    }
+
+    private void describeState() {
+        String text = describe(data);
+        if (text == null) return;
+        if (favorite) text += ", favorit";
+        if (picked != null) text += picked ? ", dipilih" : ", belum dipilih";
+        setContentDescription(text);
+    }
+
+    /** Kilau foil hanya untuk kartu penuh bertier Epic ke atas. */
+    public void setTilt(float x, float y) {
+        if (Math.abs(x - tiltX) < 0.004f && Math.abs(y - tiltY) < 0.004f) return;
+        tiltX = x;
+        tiltY = y;
+        invalidate();
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+        super.onSizeChanged(w, h, oldW, oldH);
+        shineShader = new LinearGradient(0, 0, w, h * 0.55f,
+                new int[]{0x00FFFFFF, 0x00FFFFFF, 0x667CF0E0, 0x99FFFFFF, 0x66D59BFF, 0x00FFFFFF, 0x00FFFFFF},
+                new float[]{0f, 0.28f, 0.40f, 0.50f, 0.60f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+    }
+
+    private void drawShine(Canvas canvas) {
+        float strength = Math.min(1f, (float) Math.hypot(tiltX, tiltY) * 1.4f);
+        if (strength < 0.03f || shineShader == null || data.tier.ordinal() < Rarity.EPIC.ordinal()) return;
+        float f = getWidth() / 300f;
+        shineMove.setTranslate((tiltX - tiltY) * getWidth() * 0.6f, 0);
+        shineShader.setLocalMatrix(shineMove);
+        shine.setShader(shineShader);
+        shine.setAlpha(Math.round(strength * 255));
+        frame.set(0, 0, getWidth() - 6 * f, getHeight() - 6 * f);
+        canvas.drawRoundRect(frame, 24 * f, 24 * f, shine);
+    }
+
+    /** Bintang di pojok atas foto kartu mini. */
+    private void drawFavorite(Canvas canvas) {
+        float f = getWidth() / 170f;
+        float side = getWidth() - 4 * f - 16 * f;
+        float cx = 8 * f + side - 15 * f, cy = 8 * f + 21 * f + 8 * f + 15 * f;
+        mark.setStyle(Paint.Style.FILL);
+        mark.setColor(Neo.ACCENT);
+        canvas.drawCircle(cx, cy, 11 * f, mark);
+        mark.setStyle(Paint.Style.STROKE);
+        mark.setStrokeWidth(2f * f);
+        mark.setColor(Neo.ON_FILL);
+        canvas.drawCircle(cx, cy, 11 * f, mark);
+        star.reset();
+        for (int i = 0; i < 10; i++) {
+            double angle = Math.PI * i / 5 - Math.PI / 2;
+            float radius = (i % 2 == 0 ? 7f : 3f) * f;
+            float x = cx + radius * (float) Math.cos(angle), y = cy + radius * (float) Math.sin(angle);
+            if (i == 0) star.moveTo(x, y);
+            else star.lineTo(x, y);
+        }
+        star.close();
+        mark.setStyle(Paint.Style.FILL);
+        canvas.drawPath(star, mark);
     }
 
     /** Lingkaran centang di pojok bawah foto, dan bingkai ungu kalau terpilih. */
@@ -129,6 +206,8 @@ public class CardView extends View {
         if (data == null) return;
         if (flipped) CardRenderer.drawBack(getContext(), canvas, getWidth(), getHeight(), data);
         else CardRenderer.draw(getContext(), canvas, getWidth(), getHeight(), compact, data);
+        if (!flipped && !compact) drawShine(canvas);
+        if (favorite && compact) drawFavorite(canvas);
         if (picked != null && compact) drawPicked(canvas);
     }
 }

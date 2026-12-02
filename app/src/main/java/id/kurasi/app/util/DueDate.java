@@ -32,6 +32,14 @@ public final class DueDate {
         return Math.max(dueAt, now) + 7 * DAY;
     }
 
+    /** Jatuh tempo untuk tanggal yang dipilih: akhir hari itu, jadi hari ini pun belum terlambat. */
+    public static long onDay(int year, int month, int day) {
+        Calendar c = Calendar.getInstance();
+        c.set(year, month, day, 23, 59, 0);
+        c.set(Calendar.MILLISECOND, 0);
+        return c.getTimeInMillis();
+    }
+
     private static long noon(long ms) {
         Calendar c = Calendar.getInstance();
         c.setTimeInMillis(ms);

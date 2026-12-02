@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -29,6 +30,7 @@ import com.google.android.material.appbar.AppBarLayout;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 
@@ -43,16 +45,18 @@ import id.kurasi.app.data.TrashRule;
 import id.kurasi.app.ui.view.GlassDock;
 import id.kurasi.app.util.Attention;
 import id.kurasi.app.util.Fmt;
+import id.kurasi.app.util.ItemFilter;
 import id.kurasi.app.util.Neo;
 import id.kurasi.app.util.Prefs;
 import id.kurasi.app.util.Rarity;
+import id.kurasi.app.widget.KurasiWidget;
 
 /** Layar utama: ringkasan koleksi di panel atas, lalu grid kartu yang bisa disaring, dicari, dan diurutkan. */
-public class BinderFragment extends ScreenFragment {
+public class BinderFragment extends ScreenFragment implements Refreshable {
     // urutannya mengikuti Repo.SORT_*
     private static final String[] SORT_LABELS = {"Terbaru", "Skor tertinggi", "Harga tertinggi", "Nama A-Z",
             "Paling lama dimiliki"};
-    private static final String[] STATUS_LABELS = {"Semua", "Dimiliki", "Dipinjam", "Terjual"};
+    private static final String[] STATUS_LABELS = {"Semua", "Dimiliki", "Dipinjam", "Terjual", "Favorit"};
 
     private Repo repo;
     private CardAdapter adapter;
@@ -61,6 +65,7 @@ public class BinderFragment extends ScreenFragment {
     private int filterTier = 0;   // 0 = semua, selain itu urutan Rarity + 1
     private int filterStatus = 0; // indeks STATUS_LABELS
     private String query = "";
+    private final ItemFilter advanced = new ItemFilter();
     private int sort = Repo.SORT_NEWEST;
 
     private Dropdown dropCollection;
@@ -258,6 +263,11 @@ public class BinderFragment extends ScreenFragment {
             }
 
             @Override
+            public void lend() {
+                lendPicked();
+            }
+
+            @Override
             public void move() {
                 chooseTarget();
             }
@@ -287,6 +297,16 @@ public class BinderFragment extends ScreenFragment {
         startActivity(new Intent(ctx(), LabelActivity.class)
                 .putExtra(LabelActivity.EXTRA_IDS, Arrays.copyOf(ids, n)));
         endSelection();
+    }
+
+    private void lendPicked() {
+        List<Long> ids = new ArrayList<>();
+        for (Item it : pickedItems()) if (Models.S_OWNED.equals(it.status) && !it.loaned) ids.add(it.id);
+        if (ids.isEmpty()) {
+            toast("Tidak ada barang di rak yang dipilih");
+            return;
+        }
+        LoanSheet.showMany(requireActivity(), ids, count -> finishBulk(count + " barang dipinjamkan"));
     }
 
     private void chooseTarget() {
@@ -333,8 +353,14 @@ public class BinderFragment extends ScreenFragment {
                         + (loaned > 0 ? " " + loaned + " sedang dipinjam, catatan pinjamannya ditutup." : "")
                         + " Harga jual dan tanggalnya bisa diubah lewat Ubah item.",
                 "Ya, tandai terjual", 0, () -> {
-                    int sold = repo.markSold(ids, System.currentTimeMillis());
-                    finishBulk(sold + " barang ditandai terjual");
+                    long now = System.currentTimeMillis();
+                    int sold = repo.markSold(ids, now);
+                    Context app = ctx().getApplicationContext();
+                    Undo.offer(sold + " barang ditandai terjual", () -> {
+                        Repo.get(app).undoSold(ids, now);
+                        KurasiWidget.refresh(app);
+                    });
+                    finishBulk(null);
                 });
     }
 
@@ -342,8 +368,13 @@ public class BinderFragment extends ScreenFragment {
         List<Long> ids = new ArrayList<>(picked);
         confirm("Hapus " + ids.size() + " item?", "Dipindahkan ke tempat sampah dan bisa dipulihkan selama "
                 + TrashRule.KEEP_DAYS + " hari lewat Pengaturan.", "Ya, hapus", 2, () -> {
-            repo.trashItems(ids);
-            finishBulk(ids.size() + " item dipindahkan ke tempat sampah");
+            List<Long> trashed = repo.trashItems(ids);
+            Context app = ctx().getApplicationContext();
+            Undo.offer(trashed.size() + " item dipindahkan ke tempat sampah", () -> {
+                for (long id : trashed) Repo.get(app).restoreTrash(id);
+                KurasiWidget.refresh(app);
+            });
+            finishBulk(null);
         });
     }
 
@@ -356,11 +387,13 @@ public class BinderFragment extends ScreenFragment {
         s.addButton(yes, style, action).addButton("Batal", 1, null).show();
     }
 
+    /** [message] null berarti pesannya sudah disampaikan lewat tawaran urungkan. */
     private void finishBulk(String message) {
-        toast(message);
+        if (message != null) toast(message);
         endSelection();
         refreshAll();
-        id.kurasi.app.widget.KurasiWidget.refresh(ctx());
+        KurasiWidget.refresh(ctx());
+        Undo.show((BaseActivity) requireActivity());
     }
 
     @Override
@@ -410,6 +443,11 @@ public class BinderFragment extends ScreenFragment {
     }
 
     // ------------------------------------------------------------ isi layar
+
+    @Override
+    public void refresh() {
+        if (getView() != null) refreshAll();
+    }
 
     private void refreshAll() {
         refreshHero();
@@ -520,8 +558,12 @@ public class BinderFragment extends ScreenFragment {
             if (filterStatus == 1 && !"OWNED".equals(it.status)) continue;
             if (filterStatus == 2 && !it.loaned) continue;
             if (filterStatus == 3 && !"SOLD".equals(it.status)) continue;
+            if (filterStatus == 4 && !it.favorite) continue;
+            if (!advanced.matches(it, System.currentTimeMillis())) continue;
             out.add(it);
         }
+        // favorit naik ke atas; urutan pilihan tetap berlaku di dalam tiap kelompok
+        Collections.sort(out, (a, b) -> Boolean.compare(b.favorite, a.favorite));
         return out;
     }
 
@@ -539,7 +581,7 @@ public class BinderFragment extends ScreenFragment {
             selectBar.show(picked.size());
         }
         refreshDropdown(items.size());
-        btnFilter.setSelected(filterStatus != 0 || sort != Repo.SORT_NEWEST);
+        btnFilter.setSelected(filterStatus != 0 || sort != Repo.SORT_NEWEST || advanced.active());
         boolean noData = repo.ownedCount() == 0;
         boolean showEmpty = noData && filterCollection == 0 && query.isEmpty();
         empty.setVisibility(showEmpty ? View.VISIBLE : View.GONE);
@@ -556,6 +598,7 @@ public class BinderFragment extends ScreenFragment {
             filterStatus = i;
             refreshGrid();
         }));
+        addAdvanced(s);
         s.body().addView(Ui.label(ctx(), "Urutkan"));
         s.body().addView(chips(SORT_LABELS, 2, sort, i -> {
             sort = i;
@@ -566,9 +609,68 @@ public class BinderFragment extends ScreenFragment {
             filterStatus = 0;
             filterTier = 0;
             sort = Repo.SORT_NEWEST;
+            advanced.clear();
             refreshAll();
         });
         s.show();
+    }
+
+    /** Kondisi, rentang harga, dan dua syarat tambahan. Daftar di belakang sheet langsung mengikuti. */
+    private void addAdvanced(NeoSheet s) {
+        s.body().addView(Ui.label(ctx(), "Kondisi"));
+        String[] conditions = new String[Models.CONDITIONS.length + 1];
+        conditions[0] = "Semua";
+        int selected = 0;
+        for (int i = 0; i < Models.CONDITIONS.length; i++) {
+            conditions[i + 1] = Fmt.cap(Models.CONDITIONS[i]);
+            if (Models.CONDITIONS[i].equals(advanced.condition)) selected = i + 1;
+        }
+        s.body().addView(chips(conditions, 3, selected, i -> {
+            advanced.condition = i == 0 ? "" : Models.CONDITIONS[i - 1];
+            refreshGrid();
+        }));
+
+        s.body().addView(Ui.label(ctx(), "Harga beli"));
+        LinearLayout range = new LinearLayout(ctx());
+        range.addView(priceInput("Paling murah", advanced.minPrice, v -> advanced.minPrice = v),
+                new LinearLayout.LayoutParams(0, dp(48), 1));
+        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, dp(48), 1);
+        second.setMarginStart(dp(8));
+        range.addView(priceInput("Paling mahal", advanced.maxPrice, v -> advanced.maxPrice = v), second);
+        s.body().addView(range);
+
+        s.body().addView(Ui.label(ctx(), "Hanya yang"));
+        LinearLayout extra = new LinearLayout(ctx());
+        extra.setBaselineAligned(false);
+        TextView photo = Ui.chip(ctx(), "Punya foto", advanced.withPhoto, null);
+        photo.setOnClickListener(v -> {
+            advanced.withPhoto = !advanced.withPhoto;
+            photo.setSelected(advanced.withPhoto);
+            refreshGrid();
+        });
+        TextView warranty = Ui.chip(ctx(), "Masih garansi", advanced.underWarranty, null);
+        warranty.setOnClickListener(v -> {
+            advanced.underWarranty = !advanced.underWarranty;
+            warranty.setSelected(advanced.underWarranty);
+            refreshGrid();
+        });
+        extra.addView(photo, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        wl.setMarginStart(dp(8));
+        extra.addView(warranty, wl);
+        s.body().addView(extra);
+    }
+
+    private EditText priceInput(String hint, long value, java.util.function.LongConsumer apply) {
+        EditText e = new EditText(ctx(), null, 0, R.style.Neo_Input);
+        e.setHint(hint);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER);
+        e.addTextChangedListener(new MoneyWatcher(e, () -> {
+            apply.accept(Fmt.parseMoney(e.getText()));
+            refreshGrid();
+        }));
+        if (value > 0) e.setText(String.valueOf(value));
+        return e;
     }
 
     private interface Pick {
@@ -652,6 +754,11 @@ public class BinderFragment extends ScreenFragment {
                 menuTile(s, "Wishlist", "Barang incaran", R.drawable.ic_heart, Neo.PINK, WishlistActivity.class),
                 menuTile(s, "Pencapaian", "Lencana dan set", R.drawable.ic_star, Neo.ACCENT,
                         AchievementsActivity.class));
+        int trashed = repo.trashCount();
+        menuRow(s,
+                menuTile(s, "Garansi", "Masa berlaku", R.drawable.ic_receipt, Neo.SKY, WarrantyActivity.class),
+                menuTile(s, "Tempat sampah", trashed > 0 ? trashed + " item" : "Kosong",
+                        R.drawable.ic_trash, Neo.ORANGE, TrashActivity.class));
         menuRow(s,
                 menuTile(s, "Kelola koleksi", "Jenis dan isian", R.drawable.ic_grid, Neo.LAVENDER,
                         CollectionsActivity.class),

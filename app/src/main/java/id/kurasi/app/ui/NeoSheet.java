@@ -57,6 +57,8 @@ public final class NeoSheet {
         body = new LinearLayout(c);
         body.setOrientation(LinearLayout.VERTICAL);
         ScrollView sv = new ScrollView(c);
+        // tanpa ini, menggulung isi yang panjang ke atas lagi malah menutup sheet
+        sv.setNestedScrollingEnabled(true);
         sv.addView(body);
         root.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));

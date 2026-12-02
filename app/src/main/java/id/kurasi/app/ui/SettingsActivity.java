@@ -53,7 +53,7 @@ public class SettingsActivity extends ScrollScreenActivity {
 
     private final ActivityResultLauncher<String[]> openBackup = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(), uri -> {
-                if (uri != null) confirmRestore(uri);
+                if (uri != null) previewRestore(uri);
             });
 
     private final ActivityResultLauncher<Uri> pickBackupFolder = registerForActivityResult(
@@ -465,9 +465,33 @@ public class SettingsActivity extends ScrollScreenActivity {
         }).start();
     }
 
-    private void confirmRestore(Uri uri) {
-        new NeoSheet(this, "Pulihkan data?")
-                .addButton("Ya, ganti semua data", 2, () -> {
+    /** Baca isinya dulu, supaya salah pilih berkas ketahuan sebelum data diganti. */
+    private void previewRestore(Uri uri) {
+        new Thread(() -> {
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new java.io.IOException("Berkas tidak bisa dibuka");
+                Backup.Summary summary = Backup.peek(in);
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) confirmRestore(uri, summary);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> toast("File cadangan tidak valid"));
+            }
+        }).start();
+    }
+
+    private void confirmRestore(Uri uri, Backup.Summary summary) {
+        Repo repo = Repo.get(this);
+        TextView info = new TextView(this, null, 0, R.style.Neo_Body);
+        info.setTextSize(14);
+        info.setText("Isi cadangan" + (summary.createdAt > 0 ? " (dibuat " + Fmt.date(summary.createdAt) + ")" : "")
+                + ": " + summary.items + " item di " + summary.collections + " koleksi"
+                + (summary.trash > 0 ? ", " + summary.trash + " di tempat sampah" : "") + ".\n\nData di HP sekarang: "
+                + repo.items(0, null, null).size() + " item di " + repo.collections().size()
+                + " koleksi. Semuanya akan diganti.");
+        NeoSheet sheet = new NeoSheet(this, "Pulihkan data?");
+        sheet.body().addView(info);
+        sheet.addButton("Ya, ganti semua data", 2, () -> {
                     toast("Memulihkan data…");
                     new Thread(() -> {
                         try (InputStream in = getContentResolver().openInputStream(uri)) {

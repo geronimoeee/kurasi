@@ -313,6 +313,7 @@ flowchart TD
     C --> D{Aksi}
     D -- Ketuk kartu --> E[Tambah atau lepas pilihan] --> D
     D -- Label --> F[Cetak satu label per barang yang dimiliki]
+    D -- Pinjam --> P[Isi peminjam dan tempo untuk semua barang di rak] --> K
     D -- Pindah --> G[Pilih koleksi, beri tahu detail yang akan hilang]
     D -- Terjual --> H[Tandai terjual hari ini dan tutup pinjaman]
     D -- Hapus --> I[Pindahkan ke tempat sampah]
@@ -321,7 +322,11 @@ flowchart TD
     H --> J
     I --> J
     J -- Tidak --> D
-    J -- Ya --> K[Simpan perubahan] --> Z
+    J -- Ya --> K[Simpan perubahan] --> U{Hapus atau terjual?}
+    U -- Ya --> V[Tawarkan Urungkan sebentar]
+    V -- Ditekan --> W[Kembalikan seperti semula] --> Z
+    V -- Dibiarkan --> Z
+    U -- Tidak --> Z
     F --> Z
 ```
 
@@ -342,4 +347,20 @@ flowchart TD
     H --> Z([Selesai])
     I --> Z
     J --> Z
+```
+
+## 19. Rangkuman tahunan
+
+```mermaid
+flowchart TD
+    A([Mulai]) --> B[Buka Analitik, tekan Rangkuman pada tahun tertentu]
+    B --> C[Hitung pembelian, belanja, tier, koleksi teraktif, dan penjualan tahun itu]
+    C --> D{Tombol mata aktif?}
+    D -- Ya --> E[Gambar tanpa angka rupiah]
+    D -- Tidak --> F[Gambar lengkap]
+    E --> G[Tampilkan pratinjau]
+    F --> G
+    G --> H{Bagikan?}
+    H -- Ya --> I[Simpan PNG dan buka menu bagikan] --> Z([Selesai])
+    H -- Tidak --> Z
 ```

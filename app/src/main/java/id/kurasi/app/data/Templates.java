@@ -44,7 +44,23 @@ public final class Templates {
             new Template("KAMERA", "Kamera Analog", Neo.SKY, "KAM", new String[][]{
                     {"Merek", Models.T_TEXT, ""},
                     {"Tipe film", Models.T_CHOICE, "35mm,120,Digital"},
-                    {"Tahun", Models.T_NUMBER, ""}})
+                    {"Tahun", Models.T_NUMBER, ""}}),
+            new Template("FIGUR", "Action Figure", Neo.PINK, "FIG", new String[][]{
+                    {"Seri", Models.T_TEXT, ""},
+                    {"Produsen", Models.T_TEXT, ""},
+                    {"Kotak", Models.T_CHOICE, "Lengkap,Tanpa kotak,Segel"}}),
+            new Template("JAM", "Jam Tangan", Neo.ACCENT, "JAM", new String[][]{
+                    {"Merek", Models.T_TEXT, ""},
+                    {"Mesin", Models.T_CHOICE, "Otomatis,Quartz,Manual,Digital"},
+                    {"Diameter mm", Models.T_NUMBER, ""}}),
+            new Template("KARTU", "Kartu Koleksi", Neo.CYAN, "KRT", new String[][]{
+                    {"Permainan", Models.T_TEXT, ""},
+                    {"Set", Models.T_TEXT, ""},
+                    {"Kelangkaan", Models.T_TEXT, ""}}),
+            new Template("PARFUM", "Parfum", Neo.LAVENDER, "PRF", new String[][]{
+                    {"Rumah parfum", Models.T_TEXT, ""},
+                    {"Isi ml", Models.T_NUMBER, ""},
+                    {"Dibuka", Models.T_DATE, ""}})
     };
 
     public static Template byKey(String key) {

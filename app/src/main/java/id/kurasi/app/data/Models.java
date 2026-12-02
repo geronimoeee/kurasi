@@ -79,6 +79,7 @@ public final class Models {
         public int tierOverride = -1;
         /** Tanggal jual, hanya berarti kalau status Terjual. 0 = tidak tercatat. */
         public long soldAt;
+        public boolean favorite;
         /** Path foto selain sampul. null = belum dibaca, jadi menyimpan item tidak mengubahnya. */
         public java.util.ArrayList<String> morePhotos;
         /** Nilai field dinamis: id field -> isi. */

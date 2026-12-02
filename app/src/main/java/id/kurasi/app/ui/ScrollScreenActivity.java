@@ -46,6 +46,11 @@ public abstract class ScrollScreenActivity extends BaseActivity {
         build();
     }
 
+    @Override
+    protected void onUndone() {
+        rebuild();
+    }
+
     /** Layar yang butuh tombol tambahan di header menimpanya. */
     protected void decorateHeader(LinearLayout header) {
     }

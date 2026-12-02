@@ -62,6 +62,11 @@ public abstract class BaseActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         Lock.protectPreview(this);
+        Undo.show(this);
+    }
+
+    /** Dipanggil setelah sebuah aksi diurungkan, supaya layar membaca ulang datanya. */
+    protected void onUndone() {
     }
 
     @Override

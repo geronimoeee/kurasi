@@ -72,6 +72,7 @@ public class CardAdapter extends RecyclerView.Adapter<CardAdapter.VH> {
                 h.view.invalidate();
             });
         }
+        h.view.setFavorite(it.favorite);
         h.view.setPicked(picked == null ? null : picked.contains(it.id));
         h.view.setOnClickListener(v -> click.onClick(it));
         h.view.setOnLongClickListener(v -> {

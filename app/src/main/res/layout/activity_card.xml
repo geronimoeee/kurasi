@@ -42,10 +42,19 @@
                 style="@style/Neo.Mono" />
 
             <ImageView
+                android:id="@+id/btnFav"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_marginStart="10dp"
+                android:contentDescription="Jadikan favorit"
+                android:src="@drawable/ic_star"
+                style="@style/Neo.IconButton" />
+
+            <ImageView
                 android:id="@+id/btnEye"
                 android:layout_width="46dp"
                 android:layout_height="46dp"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="10dp"
                 android:contentDescription="Sembunyikan angka rupiah"
                 android:src="@drawable/ic_eye"
                 style="@style/Neo.IconButton" />
@@ -54,7 +63,7 @@
                 android:id="@+id/btnEdit"
                 android:layout_width="46dp"
                 android:layout_height="46dp"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="10dp"
                 android:contentDescription="Ubah"
                 android:src="@drawable/ic_edit"
                 style="@style/Neo.IconButton" />

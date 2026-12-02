@@ -1,15 +1,23 @@
 package id.kurasi.app.ui;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.OvershootInterpolator;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.util.List;
+
+import androidx.lifecycle.Lifecycle;
 
 import id.kurasi.app.R;
 import id.kurasi.app.data.Models;
@@ -23,6 +31,7 @@ import id.kurasi.app.data.Repo;
 import id.kurasi.app.ui.view.CardRenderer;
 import id.kurasi.app.ui.view.CardView;
 import id.kurasi.app.ui.view.FlowLayout;
+import id.kurasi.app.util.CertificatePdf;
 import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.LoanMessage;
 import id.kurasi.app.util.Neo;
@@ -36,6 +45,10 @@ public class CardActivity extends BaseActivity {
     private CardView card;
     private LinearLayout panels;
     private long itemId;
+    private TiltSensor tilt;
+    /** Datang dari form item baru: kartunya muncul dengan animasi. */
+    static final String EXTRA_REVEAL = "reveal";
+    private ValueAnimator reveal;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -53,12 +66,58 @@ public class CardActivity extends BaseActivity {
         findViewById(R.id.btnLabel).setOnClickListener(v ->
                 startActivity(new Intent().setClassName(this, "id.kurasi.app.ui.LabelActivity").putExtra("id", itemId)));
         findViewById(R.id.btnLoan).setOnClickListener(v -> LoanSheet.show(this, item, this::load));
+        findViewById(R.id.btnFav).setOnClickListener(v -> {
+            repo.setFavorite(itemId, !item.favorite);
+            load();
+            toast(item.favorite ? "Masuk favorit, tampil paling atas di Binder" : "Dikeluarkan dari favorit");
+        });
+        tilt = new TiltSensor(this, card::setTilt);
+        if (savedInstanceState == null && getIntent().getBooleanExtra(EXTRA_REVEAL, false)) startReveal();
+    }
+
+    /** Kartu membesar sambil sedikit berputar, lalu kilau menyapu untuk tier Epic ke atas. */
+    private void startReveal() {
+        card.setScaleX(0.3f);
+        card.setScaleY(0.3f);
+        card.setAlpha(0f);
+        card.setRotation(-14f);
+        card.animate().scaleX(1f).scaleY(1f).alpha(1f).rotation(0f).setStartDelay(150).setDuration(620)
+                .setInterpolator(new OvershootInterpolator(1.4f))
+                .withEndAction(() -> {
+                    reveal = ValueAnimator.ofFloat(-1f, 1f);
+                    reveal.setDuration(1100);
+                    reveal.addUpdateListener(a -> card.setTilt((float) a.getAnimatedValue(), -0.4f));
+                    reveal.addListener(new AnimatorListenerAdapter() {
+                        @Override
+                        public void onAnimationEnd(Animator animation) {
+                            card.setTilt(0, 0);
+                            reveal = null;
+                            if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) tilt.start();
+                        }
+                    });
+                    reveal.start();
+                });
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (reveal != null) reveal.cancel();
+        tilt.stop();
+    }
+
+    @Override
+    protected void onUndone() {
+        load();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         load();
+        // selama animasi muncul berjalan, sensor tidak boleh menimpa sapuan kilaunya
+        if (reveal == null && !getIntent().getBooleanExtra(EXTRA_REVEAL, false)) tilt.start();
+        getIntent().removeExtra(EXTRA_REVEAL);
     }
 
     private void load() {
@@ -68,7 +127,12 @@ public class CardActivity extends BaseActivity {
             return;
         }
         col = repo.collection(item.collectionId);
-        ((TextView) findViewById(R.id.codePill)).setText("KARTU " + item.code);
+        ((TextView) findViewById(R.id.codePill)).setText(item.code);
+        ImageView fav = findViewById(R.id.btnFav);
+        fav.setImageResource(item.favorite ? R.drawable.ic_star_filled : R.drawable.ic_star);
+        // bintang terisi punya warnanya sendiri, yang kosong mengikuti warna tema
+        fav.setImageTintList(item.favorite ? null : android.content.res.ColorStateList.valueOf(Neo.INK));
+        fav.setContentDescription(item.favorite ? "Hapus dari favorit" : "Jadikan favorit");
         card.setCompact(false);
         card.setData(cardData());
         Ui.bindEye(findViewById(R.id.btnEye), this::load);
@@ -120,6 +184,8 @@ public class CardActivity extends BaseActivity {
 
         if (loan != null) {
             panels.addView(Ui.button(this, "Ingatkan peminjam", 1, v -> remind(loan)), Ui.fullWidth(this, 54, 14));
+            panels.addView(Ui.button(this, "Masukkan ke kalender", 1,
+                    v -> LoanCalendar.add(this, loan, item.name)), Ui.fullWidth(this, 54, 10));
         }
 
         // Nilai
@@ -186,9 +252,50 @@ public class CardActivity extends BaseActivity {
             }
         }
 
+        if (!Models.S_WISHLIST.equals(item.status)) {
+            panels.addView(Ui.button(this, "Linimasa", 1, v -> TimelineSheet.show(this, item)),
+                    Ui.fullWidth(this, 54, 14));
+        }
+        if (Models.S_OWNED.equals(item.status)) {
+            panels.addView(Ui.button(this, "Sertifikat PDF", 1, v -> certificateSheet()),
+                    Ui.fullWidth(this, 54, 10));
+        }
         panels.addView(Ui.button(this, "Duplikat item", 1, v ->
                 startActivity(new Intent(this, ItemFormActivity.class).putExtra(ItemFormActivity.EXTRA_COPY, itemId))),
-                Ui.fullWidth(this, 54, 14));
+                Ui.fullWidth(this, 54, 10));
+    }
+
+    private void certificateSheet() {
+        // pilihan yang disorot mengikuti tombol mata
+        boolean hidden = Prefs.hideValue(this);
+        new NeoSheet(this, "Sertifikat PDF")
+                .addButton("Dengan harga dan nilai", hidden ? 1 : 0, () -> shareCertificate(true))
+                .addButton("Tanpa angka rupiah", hidden ? 0 : 1, () -> shareCertificate(false))
+                .show();
+    }
+
+    private void shareCertificate(boolean withMoney) {
+        Item subject = item;
+        Collection collection = col;
+        toast("Menyiapkan PDF…");
+        new Thread(() -> {
+            try {
+                File dir = new File(getCacheDir(), "share");
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                File f = new File(dir, "catatan_" + subject.code + ".pdf");
+                try (FileOutputStream out = new FileOutputStream(f)) {
+                    CertificatePdf.write(this, subject, collection, out, withMoney);
+                }
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        CardShare.shareFile(this, f, "application/pdf", subject.name, "Bagikan catatan kepemilikan");
+                    }
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> toast("Gagal membuat PDF"));
+            }
+        }).start();
     }
 
     /** Deretan semua foto, muncul kalau item punya foto selain sampul. Ketuk untuk melihat penuh. */

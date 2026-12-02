@@ -73,6 +73,23 @@ public final class ImageStore {
         if (!f.delete() || !tmp.renameTo(f)) throw new IOException("Gagal menyimpan foto");
     }
 
+    /**
+     * Salinan foto yang diputar 90 derajat searah jarum jam. Berkas baru, supaya item lain yang memakai foto asal
+     * (misalnya hasil duplikat) tidak ikut berubah. Jalankan di thread latar.
+     */
+    public static String rotated(Context c, String path) throws IOException {
+        Bitmap bmp = decode(path, MAX_SIDE);
+        if (bmp == null) throw new IOException("Gambar tidak valid");
+        Matrix m = new Matrix();
+        m.postRotate(90);
+        Bitmap turned = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+        File dst = newPhotoFile(c);
+        try (OutputStream out = new FileOutputStream(dst)) {
+            turned.compress(Bitmap.CompressFormat.JPEG, 90, out);
+        }
+        return dst.getAbsolutePath();
+    }
+
     private static void normalize(File src, File dst) throws IOException {
         Bitmap bmp = decode(src.getAbsolutePath(), MAX_SIDE);
         if (bmp == null) throw new IOException("Gambar tidak valid");

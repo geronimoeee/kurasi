@@ -1,10 +1,12 @@
 package id.kurasi.app.ui;
 
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -26,6 +28,9 @@ import id.kurasi.app.util.Analytics;
 import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.Neo;
 import id.kurasi.app.util.Prefs;
+import id.kurasi.app.util.Recap;
+import id.kurasi.app.util.RecapCard;
+import id.kurasi.app.util.Sales;
 
 /** Analitik koleksi: perjalanan nilai, asal perubahannya, yang naik dan turun, komposisi, dan ringkasan tahunan. */
 public class AnalyticsActivity extends ScrollScreenActivity {
@@ -98,6 +103,7 @@ public class AnalyticsActivity extends ScrollScreenActivity {
             }
             if (collectionId == 0) buildShares(owned);
         }
+        buildStores(Sales.stores(all));
         buildYears(Analytics.years(all));
 
         if (undated > 0) {
@@ -294,6 +300,36 @@ public class AnalyticsActivity extends ScrollScreenActivity {
         content.addView(box, wrapTop(0));
     }
 
+    // ------------------------------------------------------------ toko
+
+    private void buildStores(List<Sales.Store> stores) {
+        if (stores.isEmpty()) return;
+        content.addView(Ui.label(this, "Belanja per toko"));
+        long max = Math.max(1, stores.get(0).spend);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(Neo.card(this, Neo.PAPER, 18, 4));
+        box.setPadding(dp(14), dp(10), dp(18), dp(18));
+        for (int i = 0; i < Math.min(8, stores.size()); i++) {
+            Sales.Store s = stores.get(i);
+            LinearLayout row = new LinearLayout(this);
+            TextView name = text(s.name + " · " + s.count + " barang", R.style.Neo_Body, 13, Neo.INK);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            row.addView(text(money(s.spend), R.style.Neo_Mono, 11, Neo.INK));
+            box.addView(row, wrapTop(8));
+            LinearLayout track = new LinearLayout(this);
+            View bar = new View(this);
+            bar.setBackground(Neo.flat(this, Neo.PRIMARY, 6));
+            int pct = (int) Math.max(3, s.spend * 100 / max);
+            track.addView(bar, new LinearLayout.LayoutParams(0, dp(10), pct));
+            track.addView(new View(this), new LinearLayout.LayoutParams(0, dp(10), 100 - pct));
+            box.addView(track, wrapTop(3));
+        }
+        content.addView(box, wrapTop(0));
+    }
+
     // ------------------------------------------------------------ tahunan
 
     private void buildYears(List<Analytics.Year> years) {
@@ -323,12 +359,32 @@ public class AnalyticsActivity extends ScrollScreenActivity {
             box.addView(text(lines, R.style.Neo_Body, 14, Neo.INK));
             Item p = y.priciest;
             if (p != null) {
-                box.addView(text("Pembelian termahal: " + p.name + " (" + money(p.price) + ")",
-                        R.style.Neo_Label, 12, Neo.MUTED), wrapTop(6));
-                box.setOnClickListener(v -> openCard(p.id));
+                TextView priciest = text("Pembelian termahal: " + p.name + " (" + money(p.price) + ")",
+                        R.style.Neo_Label, 12, Neo.MUTED);
+                priciest.setOnClickListener(v -> openCard(p.id));
+                box.addView(priciest, wrapTop(6));
             }
+            box.addView(Ui.button(this, "Rangkuman " + y.year, 0, v -> showRecap(y.year)),
+                    Ui.fullWidth(this, 52, 12));
             content.addView(box, wrapTop(i == 0 ? 0 : 10));
         }
+    }
+
+    /** Pratinjau gambar rangkuman setahun, lalu bagikan. Mengikuti saringan koleksi dan tombol mata. */
+    private void showRecap(int year) {
+        Recap recap = Recap.of(Repo.get(this).items(collectionId, null, null), year);
+        Bitmap picture = RecapCard.build(this, recap, hidden);
+        NeoSheet s = new NeoSheet(this, "Rangkuman " + year);
+        ImageView preview = new ImageView(this);
+        preview.setImageBitmap(picture);
+        preview.setAdjustViewBounds(true);
+        preview.setContentDescription("Pratinjau rangkuman " + year + ": " + recap.bought + " barang baru");
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(380));
+        pl.topMargin = dp(10);
+        s.body().addView(preview, pl);
+        s.addButton("Bagikan gambar", 0, () -> CardShare.sharePng(this, picture, "rangkuman_" + year + ".png",
+                "Rangkuman koleksiku " + year, "Bagikan rangkuman"));
+        s.show();
     }
 
     // ------------------------------------------------------------ bantuan

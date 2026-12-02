@@ -199,9 +199,13 @@ public class ItemFormActivity extends BaseActivity {
         warning.setTextSize(14);
         s.body().addView(warning);
         s.addButton("Ya, hapus", 2, () -> {
-            repo.trashItem(item.id);
+            List<Long> trashed = repo.trashItem(item.id);
             KurasiWidget.refresh(this);
-            toast("Dipindahkan ke tempat sampah");
+            android.content.Context app = getApplicationContext();
+            Undo.offer("Dipindahkan ke tempat sampah", () -> {
+                for (long trashId : trashed) Repo.get(app).restoreTrash(trashId);
+                KurasiWidget.refresh(app);
+            });
             finish();
         })
                 .addButton("Batal", 1, null)
@@ -288,6 +292,10 @@ public class ItemFormActivity extends BaseActivity {
         photoRow.addView(Ui.button(this, "Galeri", 1, v -> pickPhoto.launch(new PickVisualMediaRequest.Builder()
                 .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE).build())), bl2);
         form.addView(photoRow);
+        if (!item.photo.isEmpty()) {
+            form.addView(Ui.button(this, "Putar foto", 1, v -> rotate(item.photo, path -> item.photo = path)),
+                    Ui.fullWidth(this, 50, 10));
+        }
         removePhoto = Ui.button(this, "Hapus foto", 1, v -> {
             ItemPhotos.removeCover(item);
             buildForm();
@@ -551,6 +559,27 @@ public class ItemFormActivity extends BaseActivity {
             return;
         }
 
+        // salinan memang bernama sama, jadi tidak perlu ditanyakan
+        Item twin = !editing && !getIntent().hasExtra(EXTRA_COPY) ? repo.sameName(item.collectionId, item.name) : null;
+        if (twin != null) {
+            TextView info = new TextView(this, null, 0, R.style.Neo_Body);
+            info.setText("Sudah ada " + twin.name + " (" + twin.code + ") di koleksi ini.");
+            info.setTextSize(14);
+            NeoSheet sheet = new NeoSheet(this, "Nama kembar");
+            sheet.body().addView(info);
+            sheet.addButton("Tetap simpan", 0, this::store)
+                    .addButton("Lihat yang sudah ada", 1, () ->
+                            startActivity(new Intent(this, CardActivity.class).putExtra("id", twin.id)))
+                    .addButton("Kembali mengisi", 1, null)
+                    .show();
+            return;
+        }
+        store();
+    }
+
+    private void store() {
+        // ketukan ganda pada Simpan tidak boleh membuat dua item
+        if (isFinishing()) return;
         repo.saveItem(item);
         if (Models.S_WISHLIST.equals(item.status) && item.targetPrice > 0 && item.price > 0
                 && item.price <= item.targetPrice) {
@@ -559,9 +588,10 @@ public class ItemFormActivity extends BaseActivity {
         toast(!editing ? "Kartu dibuat: " + item.code
                 : wasLoaned && !Models.S_OWNED.equals(item.status) ? "Disimpan. Catatan pinjamannya ditutup."
                 : "Perubahan disimpan");
-        // hasil salinan langsung dibuka, supaya tidak tertukar dengan kartu asalnya yang ada di belakang
-        if (!editing && getIntent().hasExtra(EXTRA_COPY)) {
-            startActivity(new Intent(this, CardActivity.class).putExtra("id", item.id));
+        // kartu baru langsung dibuka dengan animasi
+        if (!editing && !Models.S_WISHLIST.equals(item.status)) {
+            startActivity(new Intent(this, CardActivity.class).putExtra("id", item.id)
+                    .putExtra(CardActivity.EXTRA_REVEAL, true));
         }
         finish();
     }
@@ -598,6 +628,9 @@ public class ItemFormActivity extends BaseActivity {
                         ItemPhotos.makeCover(item, index);
                         buildForm();
                     })
+                    .addButton("Putar foto ini", 1, () -> rotate(item.morePhotos.get(index), path -> {
+                        if (index < item.morePhotos.size()) item.morePhotos.set(index, path);
+                    }))
                     .addButton("Hapus foto ini", 2, () -> {
                         syncFromViews();
                         item.morePhotos.remove(index);
@@ -624,6 +657,22 @@ public class ItemFormActivity extends BaseActivity {
             strip.addView(add, photoCell());
         }
         form.addView(strip);
+    }
+
+    private void rotate(String path, Consumer<String> apply) {
+        io.execute(() -> {
+            try {
+                String turned = ImageStore.rotated(this, path);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    syncFromViews();
+                    apply.accept(turned);
+                    buildForm();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> toast("Gagal memutar foto"));
+            }
+        });
     }
 
     private ViewGroup.MarginLayoutParams photoCell() {

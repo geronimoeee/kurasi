@@ -36,7 +36,7 @@ import id.kurasi.app.util.Rarity;
 import id.kurasi.app.util.StatsCard;
 
 /** Ringkasan pengeluaran: total, batas bulanan, per koleksi, grafik 6 bulan, dan kartu untuk dibagikan. */
-public class StatsFragment extends ScreenFragment {
+public class StatsFragment extends ScreenFragment implements Refreshable {
     private static final int TOP = 5;
     private Repo repo;
     private LinearLayout content;
@@ -61,6 +61,11 @@ public class StatsFragment extends ScreenFragment {
         super.onResume();
         // dibangun ulang tiap halaman ini menjadi halaman aktif, supaya angkanya selalu terbaru
         build();
+    }
+
+    @Override
+    public void refresh() {
+        if (getView() != null) build();
     }
 
     private void build() {
@@ -185,6 +190,11 @@ public class StatsFragment extends ScreenFragment {
         }
         box.addView(l);
         box.addView(v);
+        TextView more = new TextView(ctx(), null, 0, R.style.Neo_Mono);
+        more.setText("KETUK UNTUK RIWAYAT PENJUALAN");
+        more.setPadding(0, dp(6), 0, 0);
+        box.addView(more);
+        box.setOnClickListener(x -> startActivity(new Intent(ctx(), SalesActivity.class)));
         if (colored) Neo.onFill(box); // latar berwarna tetap, jadi teksnya selalu gelap (juga di mode gelap)
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

@@ -54,6 +54,7 @@ public class ShowcaseActivity extends BaseActivity {
     /** -1 = semua tier. */
     private int tier = -1;
     private boolean hidden;
+    private TiltSensor tilt;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable next = new Runnable() {
@@ -134,6 +135,16 @@ public class ShowcaseActivity extends BaseActivity {
         root.addView(actions);
 
         applyTier(start);
+        tilt = new TiltSensor(this, (x, y) -> {
+            RecyclerView pages = (RecyclerView) pager.getChildAt(0);
+            for (int i = 0; i < pages.getChildCount(); i++) ((Stage) pages.getChildAt(i)).card.setTilt(x, y);
+        });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        tilt.start();
     }
 
     private View buildTop() {
@@ -263,6 +274,7 @@ public class ShowcaseActivity extends BaseActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        tilt.stop();
         setPlaying(false);
     }
 

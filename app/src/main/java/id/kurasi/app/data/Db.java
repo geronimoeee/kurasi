@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 /** Skema SQLite Kurasi. Semua relasi memakai ON DELETE CASCADE. */
 public class Db extends SQLiteOpenHelper {
     private static final String NAME = "kurasi.db";
-    private static final int VERSION = 4;
+    private static final int VERSION = 5;
 
     public Db(Context context) {
         super(context, NAME, null, VERSION);
@@ -62,7 +62,8 @@ public class Db extends SQLiteOpenHelper {
                 + "created_at INTEGER NOT NULL DEFAULT 0,"
                 + "sold_price INTEGER NOT NULL DEFAULT 0,"
                 + "tier_override INTEGER NOT NULL DEFAULT -1,"
-                + "sold_at INTEGER NOT NULL DEFAULT 0)");
+                + "sold_at INTEGER NOT NULL DEFAULT 0,"
+                + "favorite INTEGER NOT NULL DEFAULT 0)");
         db.execSQL("CREATE INDEX idx_items_collection ON items(collection_id)");
 
         db.execSQL("CREATE TABLE item_values ("
@@ -126,6 +127,10 @@ public class Db extends SQLiteOpenHelper {
         if (oldVersion < 4) {
             db.execSQL("ALTER TABLE items ADD COLUMN sold_at INTEGER NOT NULL DEFAULT 0");
             createPhotosAndTrash(db);
+        }
+        // Versi 5: tanda favorit.
+        if (oldVersion < 5) {
+            db.execSQL("ALTER TABLE items ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0");
         }
     }
 }

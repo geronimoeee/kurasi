@@ -24,11 +24,12 @@ final class TrashBin {
     /** Tabel anak item yang ikut dibungkus. */
     private static final String[] CHILDREN = {"item_values", "value_history", "loans", "item_photos"};
 
-    static void put(SQLiteDatabase d, long itemId, long now) {
+    /** Mengembalikan id isi sampah yang baru, atau 0 kalau itemnya tidak ada. */
+    static long put(SQLiteDatabase d, long itemId, long now) {
         String[] who = {"" + itemId};
         try {
             JSONArray rows = rows(d, "SELECT * FROM items WHERE _id=?", who);
-            if (rows.length() == 0) return;
+            if (rows.length() == 0) return 0;
             JSONObject item = rows.getJSONObject(0);
             JSONObject data = new JSONObject();
             data.put(ITEM, item);
@@ -42,8 +43,9 @@ final class TrashBin {
             v.put("photo", item.optString("photo"));
             v.put("deleted_at", now);
             v.put("data", data.toString());
-            d.insertOrThrow("trash", null, v);
+            long trashId = d.insertOrThrow("trash", null, v);
             d.delete("items", "_id=?", who);
+            return trashId;
         } catch (JSONException e) {
             // lebih baik batal seluruhnya daripada item terhapus tanpa salinan
             throw new IllegalStateException("Item tidak bisa dipindahkan ke tempat sampah", e);

@@ -287,6 +287,7 @@ public final class Repo {
         it.soldPrice = c.getLong(c.getColumnIndexOrThrow("sold_price"));
         it.tierOverride = c.getInt(c.getColumnIndexOrThrow("tier_override"));
         it.soldAt = c.getLong(c.getColumnIndexOrThrow("sold_at"));
+        it.favorite = c.getInt(c.getColumnIndexOrThrow("favorite")) != 0;
         it.collectionName = c.getString(c.getColumnIndexOrThrow("cname"));
         it.collectionColor = id.kurasi.app.util.Neo.soften(c.getInt(c.getColumnIndexOrThrow("ccolor")));
         it.loaned = c.getInt(c.getColumnIndexOrThrow("loaned")) > 0;
@@ -326,6 +327,7 @@ public final class Repo {
             v.put("sold_price", it.soldPrice);
             v.put("tier_override", it.tierOverride);
             v.put("sold_at", it.soldAt);
+            v.put("favorite", it.favorite ? 1 : 0);
 
             if (it.id == 0) {
                 it.code = CodeBook.next(d, prefixOfCollection(it.collectionId));
@@ -455,22 +457,64 @@ public final class Repo {
         return sold;
     }
 
-    // =========================================================== TEMPAT SAMPAH
+    /** Item lain bernama sama di koleksi ini (huruf besar kecil diabaikan), null kalau tidak ada. */
+    public Item sameName(long collectionId, String name) {
+        for (Item it : items(collectionId, null, null)) {
+            if (it.name.trim().equalsIgnoreCase(name.trim())) return it;
+        }
+        return null;
+    }
 
-    /** Pindahkan item beserta detail, riwayat nilai, pinjaman, dan fotonya ke tempat sampah. */
-    public void trashItems(java.util.Collection<Long> ids) {
+    public void setFavorite(long itemId, boolean favorite) {
+        ContentValues v = new ContentValues();
+        v.put("favorite", favorite ? 1 : 0);
+        w().update("items", v, "_id=?", new String[]{"" + itemId});
+    }
+
+    /** Batalkan markSold: barangnya dimiliki lagi dan pinjaman yang ditutup sejak [since] dibuka kembali. */
+    public void undoSold(java.util.Collection<Long> ids, long since) {
         SQLiteDatabase d = w();
         d.beginTransaction();
         try {
-            for (long id : ids) TrashBin.put(d, id, System.currentTimeMillis());
+            for (long id : ids) {
+                Item it = item(id);
+                if (it == null || !Models.S_SOLD.equals(it.status)) continue;
+                it.status = Models.S_OWNED;
+                saveItem(it);
+                ContentValues v = new ContentValues();
+                v.put("returned_at", 0);
+                d.update("loans", v, "item_id=? AND returned_at>=?", new String[]{"" + id, "" + since});
+            }
             d.setTransactionSuccessful();
         } finally {
             d.endTransaction();
         }
     }
 
-    public void trashItem(long id) {
-        trashItems(java.util.Collections.singletonList(id));
+    // =========================================================== TEMPAT SAMPAH
+
+    /**
+     * Pindahkan item beserta detail, riwayat nilai, pinjaman, dan fotonya ke tempat sampah. Mengembalikan id isi
+     * sampahnya, dipakai untuk mengurungkan.
+     */
+    public List<Long> trashItems(java.util.Collection<Long> ids) {
+        SQLiteDatabase d = w();
+        List<Long> out = new ArrayList<>();
+        d.beginTransaction();
+        try {
+            for (long id : ids) {
+                long trashId = TrashBin.put(d, id, System.currentTimeMillis());
+                if (trashId > 0) out.add(trashId);
+            }
+            d.setTransactionSuccessful();
+        } finally {
+            d.endTransaction();
+        }
+        return out;
+    }
+
+    public List<Long> trashItem(long id) {
+        return trashItems(java.util.Collections.singletonList(id));
     }
 
     public List<Models.Trash> trash() {
@@ -547,6 +591,34 @@ public final class Repo {
         ContentValues v = new ContentValues();
         v.put("returned_at", System.currentTimeMillis());
         d.update("loans", v, "returned_at=0 AND item_id IN (SELECT _id FROM items WHERE status<>'OWNED')", null);
+    }
+
+    /** Pinjamkan beberapa barang sekaligus. Yang tidak di tangan (sudah dipinjam atau bukan milik) dilewati. */
+    public int startLoans(java.util.Collection<Long> ids, String borrower, long dueAt) {
+        SQLiteDatabase d = w();
+        int count = 0;
+        d.beginTransaction();
+        try {
+            for (long id : ids) {
+                if (!Models.S_OWNED.equals(statusOf(d, id)) || activeLoan(id) != null) continue;
+                startLoan(id, borrower, dueAt);
+                count++;
+            }
+            d.setTransactionSuccessful();
+        } finally {
+            d.endTransaction();
+        }
+        return count;
+    }
+
+    /** Nama peminjam yang pernah dicatat, dari yang paling baru. */
+    public List<String> borrowers() {
+        List<String> out = new ArrayList<>();
+        try (Cursor c = r().rawQuery("SELECT borrower FROM loans GROUP BY borrower ORDER BY MAX(loaned_at) DESC",
+                null)) {
+            while (c.moveToNext()) out.add(c.getString(0));
+        }
+        return out;
     }
 
     /** Pinjaman yang belum kembali dan jatuh tempo sebelum waktu tertentu. */
@@ -910,6 +982,7 @@ public final class Repo {
         org.json.JSONObject root = new org.json.JSONObject();
         root.put("app", "kurasi");
         root.put("version", 1);
+        root.put("created", System.currentTimeMillis());
         for (String t : TABLES) {
             org.json.JSONArray arr = new org.json.JSONArray();
             try (Cursor c = r().rawQuery("SELECT * FROM " + t, null)) {

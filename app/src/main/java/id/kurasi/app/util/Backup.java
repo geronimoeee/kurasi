@@ -118,6 +118,45 @@ public final class Backup {
         return photoMap.size();
     }
 
+    /** Isi ringkas sebuah cadangan, dibaca tanpa mengubah apa pun. */
+    public static final class Summary {
+        public int items, collections, trash;
+        /** 0 untuk cadangan lama yang tidak mencatat waktunya. */
+        public long createdAt;
+    }
+
+    /** Baca ringkasan cadangan. Gagal kalau berkasnya bukan cadangan Kurasi. Jalankan di thread latar. */
+    public static Summary peek(InputStream raw) throws IOException, JSONException {
+        BufferedInputStream in = new BufferedInputStream(raw);
+        in.mark(4);
+        int b0 = in.read(), b1 = in.read();
+        in.reset();
+        JSONObject root = null;
+        if (b0 != 'P' || b1 != 'K') {
+            root = new JSONObject(readAll(in));
+        } else {
+            ZipInputStream z = new ZipInputStream(in);
+            ZipEntry e;
+            while (root == null && (e = z.getNextEntry()) != null) {
+                if (DATA.equals(e.getName())) root = new JSONObject(readAll(z));
+            }
+        }
+        if (root == null || !"kurasi".equals(root.optString("app"))) {
+            throw new JSONException("Bukan file cadangan Kurasi");
+        }
+        Summary s = new Summary();
+        s.items = count(root, "items");
+        s.collections = count(root, "collections");
+        s.trash = count(root, "trash");
+        s.createdAt = root.optLong("created", 0);
+        return s;
+    }
+
+    private static int count(JSONObject root, String table) {
+        org.json.JSONArray a = root.optJSONArray(table);
+        return a == null ? 0 : a.length();
+    }
+
     private static String readAll(InputStream in) throws IOException {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         copy(in, buf);

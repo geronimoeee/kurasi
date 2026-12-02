@@ -59,6 +59,12 @@
         <activity
             android:screenOrientation="portrait" android:name=".ui.TrashActivity" />
         <activity
+            android:screenOrientation="portrait" android:name=".ui.WarrantyActivity" />
+        <activity
+            android:screenOrientation="portrait" android:name=".ui.SalesActivity" />
+        <activity
+            android:screenOrientation="portrait" android:name=".ui.BatchScanActivity" />
+        <activity
             android:screenOrientation="portrait" android:name=".ui.PhotoViewerActivity" />
         <activity
             android:screenOrientation="portrait" android:name=".ui.AuditActivity" />

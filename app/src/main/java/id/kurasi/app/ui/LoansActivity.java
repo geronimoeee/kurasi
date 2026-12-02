@@ -85,6 +85,15 @@ public class LoansActivity extends ScrollScreenActivity {
         }
 
         content.addView(Ui.button(this, "+ Pinjamkan barang", 0, v -> pickItem()), Ui.fullWidth(this, 58, 24));
+        content.addView(Ui.button(this, "Scan untuk pinjamkan", 1, v -> scan(false)), Ui.fullWidth(this, 54, 12));
+        if (!active.isEmpty()) {
+            content.addView(Ui.button(this, "Scan untuk mengembalikan", 1, v -> scan(true)),
+                    Ui.fullWidth(this, 54, 12));
+        }
+    }
+
+    private void scan(boolean returning) {
+        startActivity(new Intent(this, BatchScanActivity.class).putExtra(BatchScanActivity.EXTRA_RETURN, returning));
     }
 
     private void show(boolean wantHistory) {
@@ -190,6 +199,7 @@ public class LoansActivity extends ScrollScreenActivity {
             rebuild();
         });
         s.addButton("Kirim pengingat", 1, () -> remind(l));
+        s.addButton("Masukkan ke kalender", 1, () -> LoanCalendar.add(this, l, l.itemName));
         long next = DueDate.extend(l.dueAt, System.currentTimeMillis());
         s.addButton("Perpanjang ke " + Fmt.date(next), 1, () -> {
             Repo.get(this).extendLoan(l.id, next);

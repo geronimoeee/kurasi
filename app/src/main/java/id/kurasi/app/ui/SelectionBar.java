@@ -15,7 +15,7 @@ import java.util.List;
 import id.kurasi.app.R;
 import id.kurasi.app.util.Neo;
 
-/** Bilah bawah selama memilih banyak kartu: jumlah terpilih dan empat aksi. */
+/** Bilah bawah selama memilih banyak kartu: jumlah terpilih dan aksinya. */
 final class SelectionBar {
     interface Actions {
         void close();
@@ -23,6 +23,8 @@ final class SelectionBar {
         void selectAll();
 
         void labels();
+
+        void lend();
 
         void move();
 
@@ -64,7 +66,8 @@ final class SelectionBar {
         LinearLayout row = new LinearLayout(c);
         row.setBaselineAligned(false);
         buttons.add(action(row, "Label", R.drawable.ic_qr, Neo.CYAN, actions::labels));
-        buttons.add(action(row, "Pindah", R.drawable.ic_swap, Neo.LAVENDER, actions::move));
+        buttons.add(action(row, "Pinjam", R.drawable.ic_swap, Neo.SKY, actions::lend));
+        buttons.add(action(row, "Pindah", R.drawable.ic_grid, Neo.LAVENDER, actions::move));
         buttons.add(action(row, "Terjual", R.drawable.ic_check, Neo.MINT, actions::sold));
         buttons.add(action(row, "Hapus", R.drawable.ic_trash, Neo.PINK, actions::trash));
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(
@@ -94,9 +97,12 @@ final class SelectionBar {
         label.setTextSize(10);
         label.setGravity(Gravity.CENTER);
         label.setMaxLines(1);
-        box.addView(label);
+        label.setLetterSpacing(0f);
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                label, 7, 10, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        box.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Neo.dp(c, 15)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        if (row.getChildCount() > 0) lp.setMarginStart(Neo.dp(c, 8));
+        if (row.getChildCount() > 0) lp.setMarginStart(Neo.dp(c, 6));
         row.addView(box, lp);
         return box;
     }
