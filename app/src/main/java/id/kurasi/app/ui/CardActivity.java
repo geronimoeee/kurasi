@@ -4,6 +4,7 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Intent;
+import android.graphics.RectF;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -31,11 +32,15 @@ import id.kurasi.app.data.Repo;
 import id.kurasi.app.ui.view.CardRenderer;
 import id.kurasi.app.ui.view.CardView;
 import id.kurasi.app.ui.view.FlowLayout;
+import id.kurasi.app.ui.view.RevealBurst;
+import id.kurasi.app.util.Anniversary;
+import id.kurasi.app.util.AnniversaryCard;
 import id.kurasi.app.util.CertificatePdf;
 import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.LoanMessage;
 import id.kurasi.app.util.Neo;
 import id.kurasi.app.util.Prefs;
+import id.kurasi.app.util.Rarity;
 
 /** Halaman satu kartu: kartu besar, aksi cepat, dan ringkasan status. */
 public class CardActivity extends BaseActivity {
@@ -49,6 +54,37 @@ public class CardActivity extends BaseActivity {
     /** Datang dari form item baru: kartunya muncul dengan animasi. */
     static final String EXTRA_REVEAL = "reveal";
     private ValueAnimator reveal;
+    /** Denyut kartu tertutup selama menunggu diketuk. */
+    private ValueAnimator pulse;
+    private TextView hint;
+    private static final String HINT = "KETUK KARTU UNTUK MELIHAT QR DAN RINCIAN";
+    /** Pemutar cerita barang; dilepas saat layar ditinggal. */
+    private android.media.MediaPlayer storyPlayer;
+    private TextView storyButton;
+    /** Penerima foto bukti kerusakan yang sedang ditunggu; null kalau sheet-nya sudah tidak ada. */
+    private java.util.function.Consumer<String> damagePhoto;
+    private final androidx.activity.result.ActivityResultLauncher<androidx.activity.result.PickVisualMediaRequest>
+            pickDamage = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(), uri -> {
+                java.util.function.Consumer<String> done = damagePhoto;
+                if (uri == null || done == null) return;
+                new Thread(() -> {
+                    try {
+                        String path = id.kurasi.app.util.ImageStore.importUri(this, uri);
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) new File(path).delete();
+                            else done.accept(path);
+                        });
+                    } catch (Exception e) {
+                        runOnUiThread(() -> toast("Gagal membuka foto"));
+                    }
+                }).start();
+            });
+    private final androidx.activity.result.ActivityResultLauncher<String> askMic = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(), granted -> {
+                if (granted && item != null) StorySheet.show(this, item, this::load);
+                else if (!granted) toast("Izin mikrofon ditolak. Aktifkan lewat Pengaturan HP untuk merekam cerita.");
+            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,6 +94,7 @@ public class CardActivity extends BaseActivity {
         itemId = getIntent().getLongExtra("id", 0);
         card = findViewById(R.id.card);
         panels = findViewById(R.id.panels);
+        hint = findViewById(R.id.cardHint);
         findViewById(R.id.btnBack).setOnClickListener(v -> finish());
         findViewById(R.id.btnEdit).setOnClickListener(v ->
                 startActivity(new Intent(this, ItemFormActivity.class).putExtra("id", itemId)));
@@ -75,8 +112,17 @@ public class CardActivity extends BaseActivity {
         if (savedInstanceState == null && getIntent().getBooleanExtra(EXTRA_REVEAL, false)) startReveal();
     }
 
-    /** Kartu membesar sambil sedikit berputar, lalu kilau menyapu untuk tier Epic ke atas. */
+    /**
+     * Kartu baru muncul tertutup dan melayang, lambangnya berdenyut sewarna tiernya. Diketuk, kartu terbuka
+     * dengan serpihan warna; Epic ke atas ditambah sinar, getar, dan kilau yang menyapu.
+     * Kalau animasi sistem dimatikan, kartu langsung tampil terbuka.
+     */
     private void startReveal() {
+        if (android.provider.Settings.Global.getFloat(getContentResolver(),
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) return;
+        card.setSealed(true);
+        hint.setText("KARTU BARU! KETUK UNTUK MEMBUKANYA");
+        card.setOnClickListener(v -> openSealed());
         card.setScaleX(0.3f);
         card.setScaleY(0.3f);
         card.setAlpha(0f);
@@ -84,26 +130,93 @@ public class CardActivity extends BaseActivity {
         card.animate().scaleX(1f).scaleY(1f).alpha(1f).rotation(0f).setStartDelay(150).setDuration(620)
                 .setInterpolator(new OvershootInterpolator(1.4f))
                 .withEndAction(() -> {
-                    reveal = ValueAnimator.ofFloat(-1f, 1f);
-                    reveal.setDuration(1100);
-                    reveal.addUpdateListener(a -> card.setTilt((float) a.getAnimatedValue(), -0.4f));
-                    reveal.addListener(new AnimatorListenerAdapter() {
-                        @Override
-                        public void onAnimationEnd(Animator animation) {
-                            card.setTilt(0, 0);
-                            reveal = null;
-                            if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) tilt.start();
-                        }
+                    if (!card.isSealed()) return;
+                    pulse = ValueAnimator.ofFloat(0f, 1f);
+                    pulse.setDuration(900);
+                    pulse.setRepeatMode(ValueAnimator.REVERSE);
+                    pulse.setRepeatCount(ValueAnimator.INFINITE);
+                    pulse.addUpdateListener(a -> {
+                        float v = (float) a.getAnimatedValue();
+                        card.setGlow(v);
+                        card.setTranslationY(-dp(6) * v);
                     });
-                    reveal.start();
+                    pulse.start();
                 });
+    }
+
+    private void openSealed() {
+        if (pulse != null) {
+            pulse.cancel();
+            pulse = null;
+        }
+        card.animate().cancel();
+        card.setScaleX(1f);
+        card.setScaleY(1f);
+        card.setAlpha(1f);
+        card.setRotation(0f);
+        card.setTranslationY(0f);
+        card.unseal(() -> {
+            card.setOnClickListener(v -> card.flip());
+            celebrate();
+        });
+    }
+
+    private void celebrate() {
+        if (item == null) return;
+        Rarity tier = Rarity.of(item.score);
+        hint.setText(("KARTU " + tier.label + " · SKOR " + item.score).toUpperCase(java.util.Locale.ROOT));
+        hint.postDelayed(() -> hint.setText(HINT), 4500);
+        boolean rare = tier.ordinal() >= Rarity.EPIC.ordinal();
+        card.performHapticFeedback(rare && android.os.Build.VERSION.SDK_INT >= 30
+                ? android.view.HapticFeedbackConstants.CONFIRM
+                : rare ? android.view.HapticFeedbackConstants.LONG_PRESS : android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+
+        ViewGroup root = findViewById(android.R.id.content);
+        int[] at = new int[2], base = new int[2];
+        card.getLocationInWindow(at);
+        root.getLocationInWindow(base);
+        float left = at[0] - base[0], top = at[1] - base[1];
+        RevealBurst burst = new RevealBurst(new RectF(left, top, left + card.getWidth(), top + card.getHeight()),
+                tier, dp(1));
+        burst.setBounds(0, 0, root.getWidth(), root.getHeight());
+        root.getOverlay().add(burst);
+        ValueAnimator party = ValueAnimator.ofFloat(0f, 1f);
+        party.setDuration(tier == Rarity.LEGENDARY ? 1900 : 1300);
+        party.addUpdateListener(a -> burst.setProgress((float) a.getAnimatedValue()));
+        party.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                root.getOverlay().remove(burst);
+            }
+        });
+        party.start();
+
+        if (!rare) {
+            if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) tilt.start();
+            return;
+        }
+        // kilau menyapu kartu dari kiri ke kanan
+        reveal = ValueAnimator.ofFloat(-1f, 1f);
+        reveal.setDuration(1100);
+        reveal.addUpdateListener(a -> card.setTilt((float) a.getAnimatedValue(), -0.4f));
+        reveal.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                card.setTilt(0, 0);
+                reveal = null;
+                if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) tilt.start();
+            }
+        });
+        reveal.start();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         if (reveal != null) reveal.cancel();
+        if (pulse != null) pulse.pause();
         tilt.stop();
+        stopStory();
     }
 
     @Override
@@ -115,6 +228,7 @@ public class CardActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         load();
+        if (pulse != null) pulse.resume();
         // selama animasi muncul berjalan, sensor tidak boleh menimpa sapuan kilaunya
         if (reveal == null && !getIntent().getBooleanExtra(EXTRA_REVEAL, false)) tilt.start();
         getIntent().removeExtra(EXTRA_REVEAL);
@@ -164,7 +278,10 @@ public class CardActivity extends BaseActivity {
             case "SOLD":
                 status = "Terjual";
                 String when = item.soldAt > 0 ? " · " + Fmt.date(item.soldAt) : "";
-                if (item.soldPrice > 0 && hidden) {
+                if (item.traded()) {
+                    status = "Ditukar dengan " + item.tradeWith
+                            + (item.tradeFrom.isEmpty() ? "" : " dari " + item.tradeFrom);
+                } else if (item.soldPrice > 0 && hidden) {
                     status += " Rp ••••";
                 } else if (item.soldPrice > 0) {
                     status += " " + Fmt.rp(item.soldPrice);
@@ -175,12 +292,27 @@ public class CardActivity extends BaseActivity {
                 }
                 status += when;
                 break;
-            default: status = "Dimiliki · di rak";
+            default: status = item.location.isEmpty() ? "Dimiliki · di rak" : "Dimiliki · di " + item.location;
+                if (item.tradeable) status += " · siap tukar";
         }
         if (loan != null) {
             status = "Dipinjam " + loan.borrower + " · kembali " + Fmt.date(loan.dueAt);
         }
         panels.addView(row("Status", status, loan != null && loan.dueAt < System.currentTimeMillis() ? Neo.ORANGE : Neo.PAPER));
+        buildAnniversary();
+        if (item.traded()) {
+            panels.addView(Ui.button(this, "Catat barang hasil tukar", 1, v -> startActivity(
+                    new Intent(this, ItemFormActivity.class)
+                            .putExtra("collectionId", item.collectionId)
+                            .putExtra("name", item.tradeWith)
+                            .putExtra("note", "Hasil tukar " + item.name
+                                    + (item.tradeFrom.isEmpty() ? "" : " dengan " + item.tradeFrom)))),
+                    Ui.fullWidth(this, 54, 14));
+        }
+        buildCare();
+        buildUsage();
+        buildDamage();
+        buildStory();
 
         if (loan != null) {
             panels.addView(Ui.button(this, "Ingatkan peminjam", 1, v -> remind(loan)), Ui.fullWidth(this, 54, 14));
@@ -243,6 +375,10 @@ public class CardActivity extends BaseActivity {
                     }
                 }
             }
+            if (!item.barcode.isEmpty()) {
+                if (sb.length() > 0) sb.append("\n");
+                sb.append("Barcode: ").append(item.barcode);
+            }
             if (!item.note.isEmpty()) {
                 if (sb.length() > 0) sb.append("\n");
                 sb.append("Catatan: ").append(item.note);
@@ -252,17 +388,188 @@ public class CardActivity extends BaseActivity {
             }
         }
 
+        boolean owned = Models.S_OWNED.equals(item.status);
+        List<View> extras = new java.util.ArrayList<>();
         if (!Models.S_WISHLIST.equals(item.status)) {
-            panels.addView(Ui.button(this, "Linimasa", 1, v -> TimelineSheet.show(this, item)),
-                    Ui.fullWidth(this, 54, 14));
+            extras.add(Ui.button(this, "Linimasa", 1, v -> TimelineSheet.show(this, item)));
         }
-        if (Models.S_OWNED.equals(item.status)) {
-            panels.addView(Ui.button(this, "Sertifikat PDF", 1, v -> certificateSheet()),
-                    Ui.fullWidth(this, 54, 10));
+        if (owned) {
+            extras.add(Ui.button(this, "Sertifikat PDF", 1, v -> certificateSheet()));
+            extras.add(Ui.button(this, item.signature.isEmpty() ? "Tanda tangan" : "Ubah tanda tangan", 1,
+                    v -> SignatureSheet.show(this, item, this::load)));
+            extras.add(Ui.button(this, "Adu kartu", 1, v -> startActivity(new Intent(this, DuelActivity.class)
+                    .putExtra(DuelActivity.EXTRA_FIRST, itemId))));
+            extras.add(Ui.button(this, "Iklan jual", 1, v -> SaleAdSheet.show(this, item, col)));
+            extras.add(Ui.button(this, "Perawatan", 1, v -> CareSheet.show(this, item,
+                    col == null ? "" : col.name, this::load)));
+            extras.add(Ui.button(this, "Foto perkembangan", 1, v -> startActivity(
+                    new Intent(this, ProgressActivity.class).putExtra(ProgressActivity.EXTRA_ID, itemId))));
+            extras.add(Ui.button(this, "Dipakai hari ini", 1, v -> markUsed()));
+            extras.add(Ui.button(this, item.tradeable ? "Batal siap tukar" : "Siap ditukar", 1, v -> {
+                repo.setTradeable(itemId, !item.tradeable);
+                toast(item.tradeable ? "Dihapus dari daftar siap tukar" : "Masuk daftar siap tukar");
+                load();
+            }));
+            extras.add(Ui.button(this, "Catat kerusakan", 1, v -> DamageSheet.add(this, item, done -> {
+                damagePhoto = done;
+                pickDamage.launch(new androidx.activity.result.PickVisualMediaRequest.Builder()
+                        .setMediaType(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+                                .ImageOnly.INSTANCE).build());
+            }, () -> {
+                damagePhoto = null;
+                load();
+            })));
         }
-        panels.addView(Ui.button(this, "Duplikat item", 1, v ->
-                startActivity(new Intent(this, ItemFormActivity.class).putExtra(ItemFormActivity.EXTRA_COPY, itemId))),
-                Ui.fullWidth(this, 54, 10));
+        if (!Models.S_WISHLIST.equals(item.status)) {
+            extras.add(Ui.button(this, item.storyAudio.isEmpty() ? "Rekam cerita" : "Ganti cerita", 1,
+                    v -> recordStory()));
+        }
+        extras.add(Ui.button(this, "Kirim lewat QR", 1, v -> CardQrSheet.show(this, item, col)));
+        extras.add(Ui.button(this, "Duplikat item", 1, v ->
+                startActivity(new Intent(this, ItemFormActivity.class).putExtra(ItemFormActivity.EXTRA_COPY, itemId))));
+        // dua tombol per baris supaya halaman tidak terlalu panjang
+        for (View b : extras) Ui.oneLine((TextView) b);
+        for (int i = 0; i < extras.size(); i += 2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setBaselineAligned(false);
+            row.addView(extras.get(i), new LinearLayout.LayoutParams(0, dp(54), 1));
+            if (i + 1 < extras.size()) {
+                LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, dp(54), 1);
+                second.setMarginStart(dp(10));
+                row.addView(extras.get(i + 1), second);
+            }
+            panels.addView(row, wrapTopParams(i == 0 ? 14 : 10));
+        }
+    }
+
+    /** Jadwal perawatan terdekat; ketuk untuk membuka semua jadwal barang ini. */
+    private void buildCare() {
+        if (!Models.S_OWNED.equals(item.status)) return;
+        List<Models.Care> tasks = id.kurasi.app.util.CareDue.byDue(repo.careOf(item.id));
+        if (tasks.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        java.util.TimeZone tz = java.util.TimeZone.getDefault();
+        StringBuilder sb = new StringBuilder();
+        boolean due = false;
+        for (int i = 0; i < Math.min(3, tasks.size()); i++) {
+            Models.Care t = tasks.get(i);
+            int left = id.kurasi.app.util.CareDue.daysLeft(id.kurasi.app.util.CareDue.dueAt(t), now, tz);
+            if (left <= 0) due = true;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(t.name).append(" · ").append(id.kurasi.app.util.CareDue.when(left));
+        }
+        if (tasks.size() > 3) sb.append("\n+").append(tasks.size() - 3).append(" jadwal lain");
+        View r = row("Perawatan", sb.toString(), due ? Neo.ORANGE : Neo.PAPER);
+        r.setOnClickListener(v -> CareSheet.show(this, item, col == null ? "" : col.name, this::load));
+        r.setContentDescription("Perawatan: " + sb + ". Ketuk untuk mengatur.");
+        panels.addView(r);
+    }
+
+    /** Catat barang dipakai hari ini; sekali sehari, bisa dibatalkan lewat Undo. */
+    private void markUsed() {
+        java.util.TimeZone tz = java.util.TimeZone.getDefault();
+        long now = System.currentTimeMillis();
+        List<long[]> uses = repo.usageOf(itemId);
+        if (!uses.isEmpty() && id.kurasi.app.util.Usage.usedToday(uses.get(0)[1], now, tz)) {
+            toast("Sudah dicatat dipakai hari ini");
+            return;
+        }
+        long id = repo.markUsed(itemId, now);
+        Undo.offer(item.name + " dicatat dipakai", () -> Repo.get(getApplicationContext()).deleteUsage(id));
+        load();
+        Undo.show(this);
+    }
+
+    /** Berapa kali dipakai, kapan terakhir, dan biaya per pakainya. */
+    private void buildUsage() {
+        if (!Models.S_OWNED.equals(item.status)) return;
+        List<long[]> uses = repo.usageOf(item.id);
+        if (uses.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        java.util.TimeZone tz = java.util.TimeZone.getDefault();
+        int idle = id.kurasi.app.util.Usage.idleDays(uses.get(0)[1], now, tz);
+        String text = "Dipakai " + uses.size() + " kali · terakhir " + id.kurasi.app.util.Usage.idleText(idle);
+        long per = id.kurasi.app.util.Usage.costPerUse(item.price, uses.size());
+        if (per > 0) text += "\n" + (Prefs.hideValue(this) ? "Rp ••••" : Fmt.rp(per)) + " per pakai";
+        panels.addView(row("Pemakaian", text, Neo.PAPER));
+    }
+
+    /** Catatan kerusakan terbaru; ketuk untuk melihat semuanya. */
+    private void buildDamage() {
+        List<Models.Damage> notes = repo.damageOf(item.id);
+        if (notes.isEmpty()) return;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < Math.min(2, notes.size()); i++) {
+            Models.Damage d = notes.get(i);
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(Fmt.date(d.at)).append(" · ").append(d.note);
+        }
+        if (notes.size() > 2) sb.append("\n+").append(notes.size() - 2).append(" catatan lain");
+        View r = row("Kerusakan · " + notes.size(), sb.toString(), Neo.PAPER);
+        r.setOnClickListener(v -> DamageSheet.list(this, item, this::load));
+        r.setContentDescription("Kerusakan: " + sb + ". Ketuk untuk melihat semuanya.");
+        panels.addView(r);
+    }
+
+    /** Tombol putar cerita barang kalau sudah direkam. */
+    private void buildStory() {
+        storyButton = null;
+        if (item.storyAudio.isEmpty() || !new File(item.storyAudio).exists()) return;
+        storyButton = Ui.button(this, storyPlayer != null ? "Hentikan cerita" : "Putar cerita barang", 0,
+                v -> toggleStory());
+        panels.addView(storyButton, Ui.fullWidth(this, 54, 14));
+    }
+
+    private void toggleStory() {
+        if (storyPlayer != null) {
+            stopStory();
+            return;
+        }
+        try {
+            android.media.MediaPlayer p = new android.media.MediaPlayer();
+            p.setDataSource(item.storyAudio);
+            p.setOnCompletionListener(mp -> stopStory());
+            p.prepare();
+            p.start();
+            storyPlayer = p;
+            if (storyButton != null) storyButton.setText("HENTIKAN CERITA");
+        } catch (Exception e) {
+            toast("Cerita tidak bisa diputar");
+        }
+    }
+
+    private void stopStory() {
+        if (storyPlayer == null) return;
+        storyPlayer.release();
+        storyPlayer = null;
+        if (storyButton != null) storyButton.setText("PUTAR CERITA BARANG");
+    }
+
+    private void recordStory() {
+        stopStory();
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            StorySheet.show(this, item, this::load);
+        } else {
+            askMic.launch(android.Manifest.permission.RECORD_AUDIO);
+        }
+    }
+
+    /** Hari jadi barang dalam seminggu terakhir: catatan kecil dan gambar untuk dibagikan. */
+    private void buildAnniversary() {
+        if (!Models.S_OWNED.equals(item.status)) return;
+        int[] recent = Anniversary.recent(item.acquiredAt, System.currentTimeMillis(), 7,
+                java.util.TimeZone.getDefault());
+        if (recent == null) return;
+        String when = recent[1] == 0 ? "hari ini" : recent[1] == 1 ? "kemarin" : recent[1] + " hari lalu";
+        panels.addView(row("Hari jadi", Anniversary.label(recent[0]) + " bersama barang ini, " + when + ".",
+                Neo.ACCENT));
+        panels.addView(Ui.button(this, "Bagikan kartu hari jadi", 0, v -> {
+            if (Prefs.hideValue(this)) toast("Angka rupiah disembunyikan, mengikuti tombol mata");
+            CardShare.sharePng(this, AnniversaryCard.build(this, cardData(), recent[0], item.acquiredAt),
+                    "hari_jadi_" + item.code + ".png", Anniversary.label(recent[0]) + " bersama " + item.name,
+                    "Bagikan kartu hari jadi");
+        }), Ui.fullWidth(this, 54, 10));
     }
 
     private void certificateSheet() {

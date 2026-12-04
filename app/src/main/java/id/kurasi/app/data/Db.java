@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 /** Skema SQLite Kurasi. Semua relasi memakai ON DELETE CASCADE. */
 public class Db extends SQLiteOpenHelper {
     private static final String NAME = "kurasi.db";
-    private static final int VERSION = 5;
+    private static final int VERSION = 8;
 
     public Db(Context context) {
         super(context, NAME, null, VERSION);
@@ -19,6 +19,22 @@ public class Db extends SQLiteOpenHelper {
     }
 
     @Override
+    public void onOpen(SQLiteDatabase db) {
+        super.onOpen(db);
+        if (!db.isReadOnly()) ensureIndexes(db);
+    }
+
+    /**
+     * Indeks tabel anak yang dicari per barang: status pinjam di setiap baris daftar, riwayat nilai, dan hapus
+     * berantai. Dibuat saat database dibuka, jadi database lama ikut mendapatkannya tanpa menaikkan versi skema,
+     * dan aplikasi versi lama tetap bisa membaca database yang sama.
+     */
+    private static void ensureIndexes(SQLiteDatabase db) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_loans_item ON loans(item_id, returned_at)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_value_history_item ON value_history(item_id, at)");
+    }
+
+    @Override
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE collections ("
                 + "_id INTEGER PRIMARY KEY AUTOINCREMENT,"
@@ -26,7 +42,8 @@ public class Db extends SQLiteOpenHelper {
                 + "color INTEGER NOT NULL,"
                 + "template TEXT NOT NULL DEFAULT '',"
                 + "prefix TEXT NOT NULL DEFAULT 'ITM',"
-                + "position INTEGER NOT NULL DEFAULT 0)");
+                + "position INTEGER NOT NULL DEFAULT 0,"
+                + "frame TEXT NOT NULL DEFAULT '')");
 
         db.execSQL("CREATE TABLE field_defs ("
                 + "_id INTEGER PRIMARY KEY AUTOINCREMENT,"
@@ -63,7 +80,16 @@ public class Db extends SQLiteOpenHelper {
                 + "sold_price INTEGER NOT NULL DEFAULT 0,"
                 + "tier_override INTEGER NOT NULL DEFAULT -1,"
                 + "sold_at INTEGER NOT NULL DEFAULT 0,"
-                + "favorite INTEGER NOT NULL DEFAULT 0)");
+                + "favorite INTEGER NOT NULL DEFAULT 0,"
+                + "signature TEXT NOT NULL DEFAULT '',"
+                + "location TEXT NOT NULL DEFAULT '',"
+                + "story_audio TEXT NOT NULL DEFAULT '',"
+                + "trade_with TEXT NOT NULL DEFAULT '',"
+                + "trade_from TEXT NOT NULL DEFAULT '',"
+                + "barcode TEXT NOT NULL DEFAULT '',"
+                + "tradeable INTEGER NOT NULL DEFAULT 0,"
+                + "saved INTEGER NOT NULL DEFAULT 0,"
+                + "progress_every INTEGER NOT NULL DEFAULT 0)");
         db.execSQL("CREATE INDEX idx_items_collection ON items(collection_id)");
 
         db.execSQL("CREATE TABLE item_values ("
@@ -88,6 +114,62 @@ public class Db extends SQLiteOpenHelper {
 
         CodeBook.createTable(db);
         createPhotosAndTrash(db);
+        createSmartFilters(db);
+        createCareAndProgress(db);
+        createLogs(db);
+    }
+
+    /** Tabel yang lahir di versi 8: riwayat perawatan, catatan pemakaian, dan catatan kerusakan. */
+    private static void createLogs(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE care_log ("
+                + "_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "care_id INTEGER NOT NULL REFERENCES care_tasks(_id) ON DELETE CASCADE,"
+                + "item_id INTEGER NOT NULL REFERENCES items(_id) ON DELETE CASCADE,"
+                + "done_at INTEGER NOT NULL,"
+                + "note TEXT NOT NULL DEFAULT '')");
+        db.execSQL("CREATE INDEX idx_care_log_care ON care_log(care_id, done_at)");
+        db.execSQL("CREATE TABLE usage_log ("
+                + "_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "item_id INTEGER NOT NULL REFERENCES items(_id) ON DELETE CASCADE,"
+                + "used_at INTEGER NOT NULL)");
+        db.execSQL("CREATE INDEX idx_usage_item ON usage_log(item_id, used_at)");
+        db.execSQL("CREATE TABLE damage_notes ("
+                + "_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "item_id INTEGER NOT NULL REFERENCES items(_id) ON DELETE CASCADE,"
+                + "at INTEGER NOT NULL,"
+                + "note TEXT NOT NULL DEFAULT '',"
+                + "photo TEXT NOT NULL DEFAULT '',"
+                + "condition TEXT NOT NULL DEFAULT '')");
+        db.execSQL("CREATE INDEX idx_damage_item ON damage_notes(item_id, at)");
+    }
+
+    /** Tabel yang lahir di versi 7: jadwal perawatan dan foto perkembangan tiap barang. */
+    private static void createCareAndProgress(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE care_tasks ("
+                + "_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "item_id INTEGER NOT NULL REFERENCES items(_id) ON DELETE CASCADE,"
+                + "name TEXT NOT NULL,"
+                + "every_days INTEGER NOT NULL,"
+                + "last_done INTEGER NOT NULL DEFAULT 0,"
+                + "times_done INTEGER NOT NULL DEFAULT 0,"
+                + "created_at INTEGER NOT NULL DEFAULT 0)");
+        db.execSQL("CREATE INDEX idx_care_item ON care_tasks(item_id)");
+        db.execSQL("CREATE TABLE progress_photos ("
+                + "_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "item_id INTEGER NOT NULL REFERENCES items(_id) ON DELETE CASCADE,"
+                + "path TEXT NOT NULL,"
+                + "taken_at INTEGER NOT NULL,"
+                + "note TEXT NOT NULL DEFAULT '')");
+        db.execSQL("CREATE INDEX idx_progress_item ON progress_photos(item_id, taken_at)");
+    }
+
+    /** Tabel yang lahir di versi 6: koleksi pintar. */
+    private static void createSmartFilters(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE smart_filters ("
+                + "_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "name TEXT NOT NULL,"
+                + "spec TEXT NOT NULL,"
+                + "position INTEGER NOT NULL DEFAULT 0)");
     }
 
     /** Tabel yang lahir di versi 4: foto tambahan tiap item, dan tempat sampah. */
@@ -131,6 +213,30 @@ public class Db extends SQLiteOpenHelper {
         // Versi 5: tanda favorit.
         if (oldVersion < 5) {
             db.execSQL("ALTER TABLE items ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0");
+        }
+        // Versi 6: tanda tangan di kartu, dan koleksi pintar.
+        if (oldVersion < 6) {
+            db.execSQL("ALTER TABLE items ADD COLUMN signature TEXT NOT NULL DEFAULT ''");
+            createSmartFilters(db);
+        }
+        // Versi 7: lokasi simpan, rekaman cerita, catatan tukar, gaya bingkai koleksi,
+        // jadwal perawatan, dan foto perkembangan.
+        if (oldVersion < 7) {
+            db.execSQL("ALTER TABLE items ADD COLUMN location TEXT NOT NULL DEFAULT ''");
+            db.execSQL("ALTER TABLE items ADD COLUMN story_audio TEXT NOT NULL DEFAULT ''");
+            db.execSQL("ALTER TABLE items ADD COLUMN trade_with TEXT NOT NULL DEFAULT ''");
+            db.execSQL("ALTER TABLE items ADD COLUMN trade_from TEXT NOT NULL DEFAULT ''");
+            db.execSQL("ALTER TABLE collections ADD COLUMN frame TEXT NOT NULL DEFAULT ''");
+            createCareAndProgress(db);
+        }
+        // Versi 8: barcode, tanda siap tukar, tabungan wishlist, pengingat foto perkembangan,
+        // riwayat perawatan, catatan pemakaian, dan catatan kerusakan.
+        if (oldVersion < 8) {
+            db.execSQL("ALTER TABLE items ADD COLUMN barcode TEXT NOT NULL DEFAULT ''");
+            db.execSQL("ALTER TABLE items ADD COLUMN tradeable INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE items ADD COLUMN saved INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE items ADD COLUMN progress_every INTEGER NOT NULL DEFAULT 0");
+            createLogs(db);
         }
     }
 }

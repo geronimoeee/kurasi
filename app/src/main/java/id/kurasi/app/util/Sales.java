@@ -21,6 +21,8 @@ public final class Sales {
         /** Hasil dan untung rugi hanya dari barang yang harga jualnya dicatat. */
         public long proceeds, profit;
         public int priced;
+        /** Barang yang dilepas dengan cara ditukar; ikut daftar, tapi tidak dihitung untung ruginya. */
+        public int traded;
         /** Untung rugi per bulan, indeks terakhir = bulan ini. */
         public final long[] monthly;
 
@@ -37,6 +39,10 @@ public final class Sales {
         for (Item it : items) {
             if (!Models.S_SOLD.equals(it.status)) continue;
             s.sold.add(it);
+            if (it.traded()) {
+                s.traded++;
+                continue;
+            }
             if (it.soldPrice <= 0) continue;
             s.priced++;
             s.proceeds += it.soldPrice;

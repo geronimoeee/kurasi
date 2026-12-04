@@ -84,13 +84,20 @@ public class SettingsActivity extends ScrollScreenActivity {
                     }
                     s.show();
                 }));
+        content.addView(toggle("Warna kartu ikut foto",
+                "Badan kartu memakai warna dari foto barangnya. Tier tetap tertulis di kartu.",
+                Prefs.cardToneFromPhoto(this), on -> {
+                    Prefs.setCardToneFromPhoto(this, on);
+                    KurasiWidget.refresh(this);
+                    rebuild();
+                }), wrapTop(10));
         content.addView(action("Lihat tutorial", "Ulangi pengenalan singkat aplikasi.",
                 () -> startActivity(new Intent(this, OnboardingActivity.class))), wrapTop(10));
 
         // ---- Pengingat
         content.addView(Ui.label(this, "Pengingat"));
         content.addView(toggle("Notifikasi pengingat",
-                "Jatuh tempo pinjaman, garansi hampir habis, batas pengeluaran bulanan, dan cadangan data.",
+                "Jatuh tempo pinjaman, garansi hampir habis, hari jadi barang, jadwal perawatan, foto perkembangan, batas pengeluaran bulanan, dan cadangan data.",
                 Prefs.notificationsOn(this), on -> {
                     Prefs.setNotificationsOn(this, on);
                     if (on && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this,

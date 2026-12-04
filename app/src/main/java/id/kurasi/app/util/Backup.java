@@ -101,7 +101,7 @@ public final class Backup {
                 } else if (root != null && !e.isDirectory() && name.startsWith(PHOTOS)) {
                     // hanya nama berkas yang dipakai, foto selalu ditulis ke folder foto aplikasi
                     String base = new File(name).getName();
-                    File dst = ImageStore.newPhotoFile(c);
+                    File dst = ImageStore.newFile(c, ImageStore.keptExtension(base));
                     try (OutputStream out = new FileOutputStream(dst)) {
                         copy(z, out);
                     }

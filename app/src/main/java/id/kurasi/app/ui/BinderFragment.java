@@ -49,6 +49,7 @@ import id.kurasi.app.util.ItemFilter;
 import id.kurasi.app.util.Neo;
 import id.kurasi.app.util.Prefs;
 import id.kurasi.app.util.Rarity;
+import id.kurasi.app.util.SmartFilter;
 import id.kurasi.app.widget.KurasiWidget;
 
 /** Layar utama: ringkasan koleksi di panel atas, lalu grid kartu yang bisa disaring, dicari, dan diurutkan. */
@@ -255,6 +256,15 @@ public class BinderFragment extends ScreenFragment implements Refreshable {
             public void selectAll() {
                 for (Item it : shown) picked.add(it.id);
                 applySelection();
+            }
+
+            @Override
+            public void collage() {
+                List<Item> items = pickedItems();
+                long[] ids = new long[items.size()];
+                for (int i = 0; i < ids.length; i++) ids[i] = items.get(i).id;
+                startActivity(CollageActivity.open(ctx(), ids));
+                endSelection();
             }
 
             @Override
@@ -544,10 +554,164 @@ public class BinderFragment extends ScreenFragment implements Refreshable {
         if (picked == 0) filterCollection = 0; // koleksi yang tadinya dipilih sudah dihapus
         String label = names.get(picked) + ", " + shown + " kartu";
         if (filterTier > 0) label += " · " + Fmt.cap(Rarity.values()[filterTier - 1].label);
+        // koleksi pintar ikut di daftar yang sama, di bawah koleksi biasa
+        List<Models.Smart> smarts = repo.smartFilters();
+        SmartFilter now = currentFilter();
+        for (int i = 0; i < smarts.size(); i++) {
+            names.add("Pintar: " + smarts.get(i).name);
+            if (SmartFilter.decode(smarts.get(i).spec).sameAs(now)) {
+                picked = cols.size() + 1 + i;
+                label = smarts.get(i).name + ", " + shown + " kartu";
+            }
+        }
         dropCollection.set(names, picked, label, i -> {
+            if (i > cols.size()) {
+                applySmart(SmartFilter.decode(smarts.get(i - cols.size() - 1).spec));
+                return;
+            }
             filterCollection = i == 0 ? 0 : cols.get(i - 1).id;
             refreshAll();
         });
+    }
+
+    // ------------------------------------------------------------ koleksi pintar
+
+    /** Saringan yang sedang dipakai, dalam bentuk koleksi pintar. */
+    private SmartFilter currentFilter() {
+        SmartFilter f = new SmartFilter();
+        f.collection = filterCollection;
+        f.tier = filterTier;
+        f.status = filterStatus;
+        f.sort = sort;
+        f.query = query;
+        f.advanced.condition = advanced.condition;
+        f.advanced.minPrice = advanced.minPrice;
+        f.advanced.maxPrice = advanced.maxPrice;
+        f.advanced.withPhoto = advanced.withPhoto;
+        f.advanced.underWarranty = advanced.underWarranty;
+        return f;
+    }
+
+    private void applySmart(SmartFilter f) {
+        filterCollection = f.collection;
+        filterTier = f.tier;
+        filterStatus = f.status;
+        sort = f.sort;
+        advanced.condition = f.advanced.condition;
+        advanced.minPrice = f.advanced.minPrice;
+        advanced.maxPrice = f.advanced.maxPrice;
+        advanced.withPhoto = f.advanced.withPhoto;
+        advanced.underWarranty = f.advanced.underWarranty;
+        if (!f.query.equals(query)) etSearch.setText(f.query);
+        showSearchRow(!f.query.isEmpty());
+        refreshAll();
+    }
+
+    /** Koleksi pintar yang sama persis dengan saringan sekarang, atau null. */
+    private Models.Smart activeSmart() {
+        SmartFilter now = currentFilter();
+        for (Models.Smart s : repo.smartFilters()) if (SmartFilter.decode(s.spec).sameAs(now)) return s;
+        return null;
+    }
+
+    /** Daftar koleksi pintar di atas lembar saringan. Ketuk untuk memakai, tekan lama untuk mengatur. */
+    private void addSmart(NeoSheet s) {
+        List<Models.Smart> smarts = repo.smartFilters();
+        s.body().addView(Ui.label(ctx(), "Koleksi pintar"));
+        if (smarts.isEmpty()) {
+            TextView info = new TextView(ctx(), null, 0, R.style.Neo_Body);
+            info.setText("Atur saringan di bawah, lalu simpan sebagai koleksi pintar supaya bisa dipakai lagi dengan sekali ketuk.");
+            info.setTextSize(13);
+            s.body().addView(info);
+            return;
+        }
+        SmartFilter now = currentFilter();
+        id.kurasi.app.ui.view.FlowLayout row = new id.kurasi.app.ui.view.FlowLayout(ctx());
+        for (Models.Smart sm : smarts) {
+            SmartFilter f = SmartFilter.decode(sm.spec);
+            TextView chip = Ui.chip(ctx(), sm.name, f.sameAs(now), v -> {
+                s.dismiss();
+                applySmart(f);
+            });
+            chip.setOnLongClickListener(v -> {
+                s.dismiss();
+                manageSmart(sm);
+                return true;
+            });
+            row.addView(chip);
+        }
+        s.body().addView(row);
+        TextView hint = new TextView(ctx(), null, 0, R.style.Neo_Label);
+        hint.setText("TEKAN LAMA UNTUK MENGGANTI NAMA ATAU MENGHAPUS");
+        s.body().addView(hint);
+    }
+
+    private void saveSmart() {
+        SmartFilter f = currentFilter();
+        if (f.isEmpty()) {
+            toast("Belum ada yang disaring. Pilih koleksi, tier, status, atau saringan lain dulu.");
+            return;
+        }
+        Models.Smart same = activeSmart();
+        if (same != null) {
+            toast("Saringan ini sudah tersimpan sebagai " + same.name);
+            return;
+        }
+        nameSheet("Simpan koleksi pintar", describe(f), null, name -> {
+            repo.addSmartFilter(name, f.encode());
+            toast("Koleksi pintar " + name + " tersimpan");
+            refreshAll();
+        });
+    }
+
+    private void manageSmart(Models.Smart sm) {
+        nameSheet(sm.name, sm.name, sm, name -> {
+            repo.renameSmartFilter(sm.id, name);
+            refreshAll();
+        });
+    }
+
+    /** Lembar berisi kolom nama. Untuk koleksi pintar yang sudah ada [existing], ada juga tombol hapusnya. */
+    private void nameSheet(String title, String suggestion, Models.Smart existing,
+                           java.util.function.Consumer<String> save) {
+        NeoSheet s = new NeoSheet(ctx(), title);
+        s.body().addView(Ui.label(ctx(), "Nama"));
+        EditText name = new EditText(ctx(), null, 0, R.style.Neo_Input);
+        name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        name.setText(suggestion);
+        name.setSelectAllOnFocus(true);
+        s.body().addView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+        s.addButton("Simpan", 0, () -> {
+            String n = name.getText().toString().trim();
+            save.accept(n.isEmpty() ? suggestion : n);
+        });
+        if (existing != null) {
+            s.addButton("Hapus koleksi pintar ini", 2, () -> {
+                repo.deleteSmartFilter(existing.id);
+                toast("Koleksi pintar dihapus");
+                refreshAll();
+            });
+        }
+        s.addButton("Batal", 1, null);
+        s.show();
+    }
+
+    /** Nama usulan dari isi saringan, misalnya "Kamera · Legendary · punya foto". */
+    private String describe(SmartFilter f) {
+        List<String> parts = new ArrayList<>();
+        Collection col = f.collection > 0 ? repo.collection(f.collection) : null;
+        if (col != null) parts.add(col.name);
+        if (f.tier > 0) parts.add(Fmt.cap(Rarity.values()[f.tier - 1].label));
+        if (f.status > 0) parts.add(STATUS_LABELS[f.status]);
+        if (!f.advanced.condition.isEmpty()) parts.add(Fmt.cap(f.advanced.condition));
+        if (f.advanced.maxPrice > 0) parts.add("di bawah " + Fmt.rpJt(f.advanced.maxPrice));
+        else if (f.advanced.minPrice > 0) parts.add("di atas " + Fmt.rpJt(f.advanced.minPrice));
+        if (f.advanced.withPhoto) parts.add("punya foto");
+        if (f.advanced.underWarranty) parts.add("bergaransi");
+        if (!f.query.isEmpty()) parts.add("\"" + f.query + "\"");
+        String name = String.join(" · ", parts);
+        if (name.isEmpty()) name = "Saringanku";
+        return name.length() > 40 ? name.substring(0, 40).trim() : name;
     }
 
     /** Saring tier dan status dari hasil pencarian. */
@@ -593,6 +757,7 @@ public class BinderFragment extends ScreenFragment implements Refreshable {
 
     private void showFilter() {
         NeoSheet s = new NeoSheet(ctx(), "Status dan urutan");
+        addSmart(s);
         s.body().addView(Ui.label(ctx(), "Status"));
         s.body().addView(chips(STATUS_LABELS, 2, filterStatus, i -> {
             filterStatus = i;
@@ -605,6 +770,7 @@ public class BinderFragment extends ScreenFragment implements Refreshable {
             refreshGrid();
         }));
         s.addButton("Selesai", 0, null);
+        s.addButton("Simpan sebagai koleksi pintar", 1, this::saveSmart);
         s.addButton("Atur ulang", 1, () -> {
             filterStatus = 0;
             filterTier = 0;
@@ -760,10 +926,39 @@ public class BinderFragment extends ScreenFragment implements Refreshable {
                 menuTile(s, "Tempat sampah", trashed > 0 ? trashed + " item" : "Kosong",
                         R.drawable.ic_trash, Neo.ORANGE, TrashActivity.class));
         menuRow(s,
+                menuTile(s, "Adu kartu", "Main berdua", R.drawable.ic_flash, Neo.PINK, DuelActivity.class),
+                menuTile(s, "Kolase", "Gambar kartu-kartu", R.drawable.ic_image, Neo.SKY, CollageActivity.class));
+        menuRow(s,
+                menuTile(s, "Tebak harga", "Seberapa kenal?", R.drawable.ic_eye, Neo.ACCENT, GuessActivity.class),
+                menuTile(s, "Pilih acak", "Kocok kartu", R.drawable.ic_shuffle, Neo.LAVENDER, RandomActivity.class));
+        int careDue = 0;
+        long now = System.currentTimeMillis();
+        java.util.TimeZone tz = java.util.TimeZone.getDefault();
+        for (Models.Care t : repo.allCare()) if (id.kurasi.app.util.CareDue.isDue(t, now, tz)) careDue++;
+        int places = repo.locations().size();
+        menuRow(s,
+                menuTile(s, "Perawatan", careDue > 0 ? careDue + " sudah waktunya" : "Jadwal rawat",
+                        R.drawable.ic_bell, careDue > 0 ? Neo.ORANGE : Neo.MINT, CareActivity.class),
+                menuTile(s, "Lokasi simpan", places > 0 ? places + " lokasi" : "Barang di mana",
+                        R.drawable.ic_pin, Neo.CYAN, LocationsActivity.class));
+        int tradeable = 0;
+        for (Item it : repo.items(0, Models.S_OWNED, null)) if (it.tradeable) tradeable++;
+        menuRow(s,
+                menuTile(s, "Kalender", "Kejadian sebulan", R.drawable.ic_calendar, Neo.SKY, CalendarActivity.class),
+                menuTile(s, "Pemakaian", "Jarang dipakai?", R.drawable.ic_usage, Neo.MINT, UsageActivity.class));
+        menuRow(s,
+                menuTile(s, "Siap tukar", tradeable > 0 ? tradeable + " barang" : "Daftar untuk teman",
+                        R.drawable.ic_trade, Neo.PINK, TradeListActivity.class),
                 menuTile(s, "Kelola koleksi", "Jenis dan isian", R.drawable.ic_grid, Neo.LAVENDER,
-                        CollectionsActivity.class),
-                menuTile(s, "Pengaturan", "PIN dan cadangan", R.drawable.ic_tune, Neo.COMMON,
-                        SettingsActivity.class));
+                        CollectionsActivity.class));
+        LinearLayout last = new LinearLayout(ctx());
+        last.setBaselineAligned(false);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        sl.topMargin = dp(12);
+        last.addView(menuTile(s, "Pengaturan", "PIN, cadangan, dan pengingat", R.drawable.ic_tune, Neo.COMMON,
+                SettingsActivity.class), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        s.body().addView(last, sl);
         s.show();
     }
 

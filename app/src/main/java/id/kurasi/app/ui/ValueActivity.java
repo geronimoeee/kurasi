@@ -315,9 +315,10 @@ public class ValueActivity extends BaseActivity {
         box.addView(row);
 
         LinearLayout btns = new LinearLayout(this);
-        TextView cam = Ui.button(this, "Foto nota", 1, v -> openCamera());
-        TextView gal = Ui.button(this, "Galeri", 1, v -> pick.launch(new PickVisualMediaRequest.Builder()
-                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE).build()));
+        btns.setBaselineAligned(false);
+        TextView cam = Ui.oneLine(Ui.button(this, "Foto nota", 1, v -> openCamera()));
+        TextView gal = Ui.oneLine(Ui.button(this, "Galeri", 1, v -> pick.launch(new PickVisualMediaRequest.Builder()
+                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE).build())));
         LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, dp(50), 1);
         LinearLayout.LayoutParams b2 = new LinearLayout.LayoutParams(0, dp(50), 1);
         b2.setMarginStart(dp(10));
@@ -327,6 +328,7 @@ public class ValueActivity extends BaseActivity {
         bl.topMargin = dp(12);
         box.addView(btns, bl);
         if (b != null) {
+            box.addView(Ui.button(this, "Baca isi nota", 0, v -> readReceipt()), Ui.fullWidth(this, 50, 12));
             box.addView(Ui.button(this, "Hapus foto nota", 1, v ->
                             confirm("Hapus foto nota?", "Ya, hapus foto", () -> setReceipt(""))),
                     Ui.fullWidth(this, 50, 12));
@@ -342,6 +344,22 @@ public class ValueActivity extends BaseActivity {
         item.receiptPhoto = path;
         repo.saveItem(item);
         build();
+    }
+
+    /** Isi nama toko, tanggal beli, dan harga beli dari tulisan di foto nota. */
+    private void readReceipt() {
+        keepStore();
+        ReceiptFill.read(this, item.receiptPhoto, (r, total, date, store) -> {
+            Item fresh = repo.item(item.id);
+            if (fresh == null) return;
+            item = fresh;
+            if (store) item.store = r.store;
+            if (date) item.acquiredAt = r.date;
+            if (total) item.price = r.total;
+            repo.saveItem(item);
+            build();
+            toast("Diisi dari nota");
+        });
     }
 
     private void viewReceipt() {

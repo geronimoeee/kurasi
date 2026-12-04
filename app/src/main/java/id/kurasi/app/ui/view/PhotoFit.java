@@ -6,7 +6,9 @@ import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 
 import androidx.annotation.NonNull;
@@ -34,6 +36,10 @@ public final class PhotoFit {
     /** Gambar foto di dalam [r] (bingkainya sudah dipotong pemanggil). [soft] boleh null kalau tidak perlu latar. */
     static void draw(Canvas cv, RectF r, Bitmap photo, @Nullable Bitmap soft) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        if (PhotoTone.isCutout(photo)) {
+            studio(cv, r, photo, p);
+            return;
+        }
         if (soft != null) {
             float cover = Math.max(r.width() / soft.getWidth(), r.height() / soft.getHeight()) * 1.15f;
             cv.drawBitmap(soft, null, centered(r, soft, cover), p);
@@ -43,6 +49,31 @@ public final class PhotoFit {
         }
         float contain = Math.min(r.width() / photo.getWidth(), r.height() / photo.getHeight());
         cv.drawBitmap(photo, null, centered(r, photo, contain), p);
+    }
+
+    /**
+     * Foto tanpa latar dipajang seperti foto produk: latar lembut sewarna bendanya, terang di tengah,
+     * dengan bayangan tipis di bawah benda.
+     */
+    private static void studio(Canvas cv, RectF r, Bitmap photo, Paint p) {
+        int tone = PhotoTone.dominant(photo);
+        int light = PhotoTone.mix(tone, 0xFFFFFFFF, 0.88f), deep = PhotoTone.mix(tone, 0xFFFFFFFF, 0.62f);
+        Paint back = new Paint(Paint.ANTI_ALIAS_FLAG);
+        back.setShader(new RadialGradient(r.centerX(), r.top + r.height() * 0.42f,
+                Math.max(r.width(), r.height()) * 0.75f, light, deep, Shader.TileMode.CLAMP));
+        cv.drawRect(r, back);
+        float contain = Math.min(r.width() / photo.getWidth(), r.height() / photo.getHeight()) * 0.88f;
+        RectF dst = centered(r, photo, contain);
+        float floorY = Math.min(r.bottom - 2, dst.bottom - dst.height() * 0.01f);
+        float radius = dst.width() * 0.45f;
+        Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+        shadow.setShader(new RadialGradient(dst.centerX(), floorY, Math.max(1f, radius),
+                0x38000000, 0x00000000, Shader.TileMode.CLAMP));
+        cv.save();
+        cv.scale(1f, 0.16f, dst.centerX(), floorY);
+        cv.drawCircle(dst.centerX(), floorY, Math.max(1f, radius), shadow);
+        cv.restore();
+        cv.drawBitmap(photo, null, dst, p);
     }
 
     /** Kotak gambar yang berpusat di [r], diskalakan [scale] kali ukuran asli. */

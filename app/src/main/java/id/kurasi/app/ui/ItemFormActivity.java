@@ -67,7 +67,9 @@ public class ItemFormActivity extends BaseActivity {
     private LinearLayout form, tierBar;
     private CardView preview;
     private TextView tierCaption;
-    private EditText etName, etPrice, etTarget, etNote, etSold;
+    private EditText etName, etPrice, etTarget, etNote, etSold, etLocation, etTradeWith, etTradeFrom, etBarcode;
+    /** Barang terjual yang dilepas dengan cara ditukar. */
+    private boolean trading;
     private ImageView thumb;
     private View removePhoto;
     private final Map<Long, Supplier<String>> getters = new HashMap<>();
@@ -79,8 +81,17 @@ public class ItemFormActivity extends BaseActivity {
     private String savedStatus;
     /** Kamera sedang mengisi foto tambahan, bukan sampul. */
     private boolean cameraForExtra;
-    private static final String STATE_EXTRA = "extra";
-    private static final String STATE_ITEM = "item", STATE_SIG = "sig", STATE_CAMERA = "camera";
+    /** Kamera sedang memotret nota untuk dibaca. */
+    private boolean cameraForReceipt;
+    /** Foto yang sedang dipotong: -1 sampul, selain itu indeks foto tambahan. */
+    private int cropping = -1;
+    /** Sampul sebelum latarnya dihapus dan hasilnya, supaya bisa dikembalikan selama form masih terbuka. */
+    private String beforeCutout, cutoutResult;
+    private boolean busy;
+    private static final String STATE_EXTRA = "extra", STATE_RECEIPT = "receiptCam", STATE_CROP = "crop",
+            STATE_BEFORE_CUT = "beforeCut", STATE_CUT = "cut";
+    private static final String STATE_ITEM = "item", STATE_SIG = "sig", STATE_CAMERA = "camera",
+            STATE_TRADING = "trading";
     /** Id item yang disalin menjadi item baru. */
     static final String EXTRA_COPY = "copyFrom";
 
@@ -93,6 +104,20 @@ public class ItemFormActivity extends BaseActivity {
     private final ActivityResultLauncher<Uri> takePhoto = registerForActivityResult(
             new ActivityResultContracts.TakePicture(), ok -> {
                 if (ok && pendingCamera != null) finishCamera();
+            });
+    private final ActivityResultLauncher<Intent> cropPhoto = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), r -> {
+                if (r.getResultCode() != RESULT_OK || r.getData() == null) return;
+                String path = r.getData().getStringExtra(CropActivity.EXTRA_PATH);
+                if (path == null) return;
+                syncFromViews();
+                if (cropping < 0) item.photo = path;
+                else if (cropping < item.morePhotos.size()) item.morePhotos.set(cropping, path);
+                buildForm();
+            });
+    private final ActivityResultLauncher<PickVisualMediaRequest> pickReceipt = registerForActivityResult(
+            new ActivityResultContracts.PickVisualMedia(), uri -> {
+                if (uri != null) importReceipt(uri);
             });
     private final ActivityResultLauncher<String> askCamera = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), granted -> {
@@ -128,6 +153,11 @@ public class ItemFormActivity extends BaseActivity {
             String camera = savedInstanceState.getString(STATE_CAMERA);
             if (camera != null) pendingCamera = new File(camera);
             cameraForExtra = savedInstanceState.getBoolean(STATE_EXTRA);
+            cameraForReceipt = savedInstanceState.getBoolean(STATE_RECEIPT);
+            cropping = savedInstanceState.getInt(STATE_CROP, -1);
+            beforeCutout = savedInstanceState.getString(STATE_BEFORE_CUT);
+            cutoutResult = savedInstanceState.getString(STATE_CUT);
+            trading = savedInstanceState.getBoolean(STATE_TRADING);
         } else if (id > 0) {
             Item loaded = repo.item(id);
             if (loaded != null) {
@@ -144,7 +174,16 @@ public class ItemFormActivity extends BaseActivity {
             if (item.collectionId == 0) item.collectionId = cols.get(0).id;
             item.acquiredAt = System.currentTimeMillis();
             if (getIntent().getBooleanExtra("wishlist", false)) item.status = Models.S_WISHLIST;
+            // misalnya barang hasil tukar yang dicatat dari kartu barang yang ditukar
+            String name = getIntent().getStringExtra("name");
+            if (name != null) item.name = name;
+            String note = getIntent().getStringExtra("note");
+            if (note != null) item.note = note;
+            // dari scan barcode yang belum ada di koleksi
+            String barcode = getIntent().getStringExtra("barcode");
+            if (barcode != null) item.barcode = barcode;
         }
+        if (restored == null) trading = item.traded();
 
         ((TextView) findViewById(R.id.title)).setText(editing ? "UBAH ITEM"
                 : source != null ? "SALIN ITEM" : "ITEM BARU");
@@ -175,6 +214,11 @@ public class ItemFormActivity extends BaseActivity {
         out.putString(STATE_SIG, initialSig);
         if (pendingCamera != null) out.putString(STATE_CAMERA, pendingCamera.getAbsolutePath());
         out.putBoolean(STATE_EXTRA, cameraForExtra);
+        out.putBoolean(STATE_RECEIPT, cameraForReceipt);
+        out.putInt(STATE_CROP, cropping);
+        if (beforeCutout != null) out.putString(STATE_BEFORE_CUT, beforeCutout);
+        if (cutoutResult != null) out.putString(STATE_CUT, cutoutResult);
+        out.putBoolean(STATE_TRADING, trading);
     }
 
     /** Ringkasan isian saat ini, dipakai untuk mengetahui apakah ada perubahan yang belum disimpan. */
@@ -183,7 +227,9 @@ public class ItemFormActivity extends BaseActivity {
         return item.name + "|" + item.price + "|" + item.targetPrice + "|" + item.note + "|" + item.condition
                 + "|" + item.status + "|" + item.collectionId + "|" + item.setId + "|" + item.photo
                 + "|" + item.acquiredAt + "|" + item.soldPrice + "|" + item.tierOverride
-                + "|" + new java.util.TreeMap<>(item.values) + "|" + item.soldAt + "|" + item.morePhotos;
+                + "|" + new java.util.TreeMap<>(item.values) + "|" + item.soldAt + "|" + item.morePhotos
+                + "|" + item.receiptPhoto + "|" + item.store + "|" + item.location + "|" + trading
+                + "|" + item.tradeWith + "|" + item.tradeFrom + "|" + item.barcode;
     }
 
     private boolean isDirty() {
@@ -224,7 +270,7 @@ public class ItemFormActivity extends BaseActivity {
         syncFromViews();
         form.removeAllViews();
         getters.clear();
-        etName = etPrice = etTarget = etNote = etSold = null;
+        etName = etPrice = etTarget = etNote = etSold = etLocation = etTradeWith = etTradeFrom = etBarcode = null;
         Collection cur = current();
         boolean wish = Models.S_WISHLIST.equals(item.status);
 
@@ -270,6 +316,7 @@ public class ItemFormActivity extends BaseActivity {
         form.addView(Ui.label(this, "Foto"));
         LinearLayout photoRow = new LinearLayout(this);
         photoRow.setOrientation(LinearLayout.HORIZONTAL);
+        photoRow.setBaselineAligned(false);
         photoRow.setGravity(Gravity.CENTER_VERTICAL);
         thumb = new ImageView(this);
         thumb.setBackgroundResource(R.drawable.bg_input);
@@ -286,15 +333,31 @@ public class ItemFormActivity extends BaseActivity {
         updateThumb();
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, dp(52), 1);
         bl.setMarginStart(dp(12));
-        photoRow.addView(Ui.button(this, "Kamera", 1, v -> openCamera()), bl);
+        photoRow.addView(Ui.oneLine(Ui.button(this, "Kamera", 1, v -> openCamera())), bl);
         LinearLayout.LayoutParams bl2 = new LinearLayout.LayoutParams(0, dp(52), 1);
         bl2.setMarginStart(dp(12));
-        photoRow.addView(Ui.button(this, "Galeri", 1, v -> pickPhoto.launch(new PickVisualMediaRequest.Builder()
-                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE).build())), bl2);
+        photoRow.addView(Ui.oneLine(Ui.button(this, "Galeri", 1, v -> pickPhoto.launch(new PickVisualMediaRequest.Builder()
+                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE).build()))), bl2);
         form.addView(photoRow);
         if (!item.photo.isEmpty()) {
-            form.addView(Ui.button(this, "Putar foto", 1, v -> rotate(item.photo, path -> item.photo = path)),
-                    Ui.fullWidth(this, 50, 10));
+            LinearLayout tools = new LinearLayout(this);
+            tools.setBaselineAligned(false);
+            boolean cut = beforeCutout != null && item.photo.equals(cutoutResult);
+            tools.addView(tool("Putar", v -> rotate(item.photo, path -> item.photo = path)),
+                    new LinearLayout.LayoutParams(0, dp(50), 1));
+            tools.addView(tool("Potong", v -> crop(-1)), toolParams());
+            tools.addView(tool(cut ? "Foto asli" : "Hapus latar", v -> {
+                if (cut) {
+                    syncFromViews();
+                    item.photo = beforeCutout;
+                    beforeCutout = null;
+                    cutoutResult = null;
+                    buildForm();
+                } else {
+                    cutout();
+                }
+            }), toolParams());
+            form.addView(tools, Ui.fullWidth(this, 50, 10));
         }
         removePhoto = Ui.button(this, "Hapus foto", 1, v -> {
             ItemPhotos.removeCover(item);
@@ -311,6 +374,11 @@ public class ItemFormActivity extends BaseActivity {
         etPrice = input("Rp 0", item.price == 0 ? "" : String.format(new java.util.Locale("id", "ID"), "%,d", item.price),
                 InputType.TYPE_CLASS_NUMBER);
         etPrice.addTextChangedListener(new MoneyWatcher(etPrice, this::updatePreview));
+        if (!wish) {
+            boolean hasReceipt = item.receiptPhoto != null && !item.receiptPhoto.isEmpty();
+            form.addView(Ui.button(this, hasReceipt ? "Baca ulang foto nota" : "Isi dari foto nota", 1,
+                    v -> receiptSource(hasReceipt)), Ui.fullWidth(this, 50, 10));
+        }
         if (wish) {
             form.addView(Ui.label(this, "Target harga (kamu diingatkan kalau harganya sudah di bawah ini)"));
             etTarget = input("Rp 0", item.targetPrice == 0 ? ""
@@ -318,14 +386,29 @@ public class ItemFormActivity extends BaseActivity {
             etTarget.addTextChangedListener(new MoneyWatcher(etTarget, null));
         }
         if (Models.S_SOLD.equals(item.status)) {
-            form.addView(Ui.label(this, "Harga jual (opsional, untuk melihat untung rugi)"));
-            etSold = input("Rp 0", item.soldPrice == 0 ? ""
-                    : String.format(new java.util.Locale("id", "ID"), "%,d", item.soldPrice), InputType.TYPE_CLASS_NUMBER);
-            etSold.addTextChangedListener(new MoneyWatcher(etSold, null));
-        }
-
-        if (Models.S_SOLD.equals(item.status)) {
-            form.addView(Ui.label(this, "Tanggal jual"));
+            form.addView(Ui.label(this, "Dilepas dengan cara"));
+            List<String> ways = new ArrayList<>();
+            ways.add("Dijual");
+            ways.add("Ditukar");
+            form.addView(chipGroup(ways, trading ? 1 : 0, false, i -> {
+                syncFromViews();
+                trading = i == 1;
+                buildForm();
+            }));
+            if (trading) {
+                form.addView(Ui.label(this, "Ditukar dengan barang apa"));
+                etTradeWith = input("Misalnya Nikon FM2", item.tradeWith,
+                        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+                form.addView(Ui.label(this, "Teman tukar (opsional)"));
+                etTradeFrom = input("Nama teman", item.tradeFrom,
+                        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+            } else {
+                form.addView(Ui.label(this, "Harga jual (opsional, untuk melihat untung rugi)"));
+                etSold = input("Rp 0", item.soldPrice == 0 ? ""
+                        : String.format(new java.util.Locale("id", "ID"), "%,d", item.soldPrice), InputType.TYPE_CLASS_NUMBER);
+                etSold.addTextChangedListener(new MoneyWatcher(etSold, null));
+            }
+            form.addView(Ui.label(this, trading ? "Tanggal tukar" : "Tanggal jual"));
             form.addView(dateButton(item.soldAt, true, ms -> item.soldAt = ms));
         }
 
@@ -375,8 +458,16 @@ public class ItemFormActivity extends BaseActivity {
             form.addView(chipGroup(sl, si, false, i -> item.setId = i == 0 ? 0 : sets.get(i - 1).id));
         }
 
+        // Lokasi simpan, hanya untuk barang yang ada di tangan
+        if (Models.S_OWNED.equals(item.status)) addLocation();
+
         // Field dinamis koleksi
         for (FieldDef f : cur.fields) addDynamicField(f);
+
+        // Barcode kemasan, supaya bisa dicek lewat scan sebelum membeli lagi
+        form.addView(Ui.label(this, "Barcode atau ISBN (opsional)"));
+        etBarcode = input("Angka di bawah garis barcode", item.barcode,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
 
         // Catatan
         form.addView(Ui.label(this, "Catatan"));
@@ -387,6 +478,32 @@ public class ItemFormActivity extends BaseActivity {
         etNote.setPadding(dp(14), dp(12), dp(14), dp(12));
 
         updatePreview();
+    }
+
+    /** Kolom lokasi simpan dengan pilihan cepat dari lokasi yang sudah pernah dipakai. */
+    private void addLocation() {
+        form.addView(Ui.label(this, "Lokasi simpan (opsional)"));
+        etLocation = input("Misalnya Rak buku atas, Kotak sepatu 2", item.location,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        List<String[]> known = repo.locations();
+        if (known.isEmpty()) return;
+        FlowLayout chips = new FlowLayout(this);
+        int shown = 0;
+        for (String[] l : known) {
+            if (shown == 8) break;
+            String place = l[0];
+            TextView chip = Ui.chip(this, place, place.equalsIgnoreCase(item.location), v -> {
+                if (etLocation == null) return;
+                etLocation.setText(place);
+                etLocation.setSelection(place.length());
+            });
+            chips.addView(chip);
+            shown++;
+        }
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        cl.topMargin = dp(8);
+        form.addView(chips, cl);
     }
 
     private EditText input(String hint, String value, int type) {
@@ -506,6 +623,16 @@ public class ItemFormActivity extends BaseActivity {
         if (etTarget != null) item.targetPrice = Fmt.parseMoney(etTarget.getText());
         if (etNote != null) item.note = etNote.getText().toString().trim();
         if (etSold != null) item.soldPrice = Fmt.parseMoney(etSold.getText());
+        if (etLocation != null) item.location = etLocation.getText().toString().trim();
+        if (etTradeWith != null) item.tradeWith = etTradeWith.getText().toString().trim();
+        if (etTradeFrom != null) item.tradeFrom = etTradeFrom.getText().toString().trim();
+        if (etBarcode != null) item.barcode = etBarcode.getText().toString().trim();
+        // dijual biasa: catatan tukarnya dikosongkan. Harga jual yang sudah diketik tetap disimpan di sini
+        // supaya kembali saat pilihan diganti lagi ke Dijual; Repo yang membuangnya untuk barang ditukar.
+        if (!trading) {
+            item.tradeWith = "";
+            item.tradeFrom = "";
+        }
         for (Map.Entry<Long, Supplier<String>> e : getters.entrySet()) item.values.put(e.getKey(), e.getValue().get());
     }
 
@@ -555,7 +682,21 @@ public class ItemFormActivity extends BaseActivity {
         item.values = keep;
         if (Models.S_WISHLIST.equals(item.status)) item.setId = 0;
         if (Models.S_SOLD.equals(item.status) && SoldDate.beforePurchase(item.soldAt, item.acquiredAt)) {
-            toast("Tanggal jual lebih awal dari tanggal beli");
+            toast(trading ? "Tanggal tukar lebih awal dari tanggal beli" : "Tanggal jual lebih awal dari tanggal beli");
+            return;
+        }
+        if (!item.barcode.isEmpty() && id.kurasi.app.util.Barcodes.normalize(item.barcode).isEmpty()) {
+            if (etBarcode != null) {
+                etBarcode.setError("Barcode berisi 6 sampai 14 angka");
+                etBarcode.requestFocus();
+            }
+            return;
+        }
+        if (Models.S_SOLD.equals(item.status) && trading && item.tradeWith.isEmpty()) {
+            if (etTradeWith != null) {
+                etTradeWith.setError("Isi barang yang kamu dapat dari tukar");
+                etTradeWith.requestFocus();
+            }
             return;
         }
 
@@ -631,6 +772,7 @@ public class ItemFormActivity extends BaseActivity {
                     .addButton("Putar foto ini", 1, () -> rotate(item.morePhotos.get(index), path -> {
                         if (index < item.morePhotos.size()) item.morePhotos.set(index, path);
                     }))
+                    .addButton("Potong foto ini", 1, () -> crop(index))
                     .addButton("Hapus foto ini", 2, () -> {
                         syncFromViews();
                         item.morePhotos.remove(index);
@@ -649,6 +791,7 @@ public class ItemFormActivity extends BaseActivity {
             add.setOnClickListener(v -> new NeoSheet(this, "Tambah foto")
                     .addButton("Kamera", 0, () -> {
                         cameraForExtra = true;
+                        cameraForReceipt = false;
                         askForCamera();
                     })
                     .addButton("Galeri", 1, () -> pickMore.launch(new PickVisualMediaRequest.Builder()
@@ -672,6 +815,97 @@ public class ItemFormActivity extends BaseActivity {
             } catch (Exception e) {
                 runOnUiThread(() -> toast("Gagal memutar foto"));
             }
+        });
+    }
+
+    /** Tombol kecil di bawah foto sampul; tulisannya mengecil kalau layar sempit. */
+    private TextView tool(String text, View.OnClickListener click) {
+        return Ui.oneLine(Ui.button(this, text, 1, click));
+    }
+
+    private LinearLayout.LayoutParams toolParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(50), 1);
+        lp.setMarginStart(dp(8));
+        return lp;
+    }
+
+    private void crop(int index) {
+        String path = index < 0 ? item.photo : index < item.morePhotos.size() ? item.morePhotos.get(index) : null;
+        if (path == null || path.isEmpty()) return;
+        syncFromViews();
+        cropping = index;
+        cropPhoto.launch(CropActivity.open(this, path));
+    }
+
+    /** Pisahkan barang dari latarnya dengan ML Kit. Foto asal disimpan untuk dikembalikan. */
+    private void cutout() {
+        if (busy) return;
+        busy = true;
+        toast("Memisahkan barang dari latarnya…");
+        String source = item.photo;
+        id.kurasi.app.util.Vision.cutout(this, source, this::toast, new id.kurasi.app.util.Vision.Done<String>() {
+            @Override
+            public void ok(String path) {
+                busy = false;
+                if (isFinishing() || isDestroyed()) return;
+                syncFromViews();
+                beforeCutout = source;
+                cutoutResult = path;
+                item.photo = path;
+                buildForm();
+                toast("Latar dihapus. Ketuk Foto asli untuk membatalkan.");
+            }
+
+            @Override
+            public void fail(String message) {
+                busy = false;
+                toast(message);
+            }
+        });
+    }
+
+    /** Ambil foto nota dari kamera atau galeri, atau baca ulang nota yang sudah ada. */
+    private void receiptSource(boolean hasReceipt) {
+        NeoSheet s = new NeoSheet(this, "Isi dari foto nota");
+        TextView info = new TextView(this, null, 0, R.style.Neo_Body);
+        info.setText("Total, tanggal, dan nama toko dibaca dari foto nota. Fotonya ikut disimpan sebagai nota barang ini.");
+        info.setTextSize(14);
+        s.body().addView(info);
+        if (hasReceipt) s.addButton("Baca nota yang tersimpan", 0, () -> readReceipt(item.receiptPhoto));
+        s.addButton("Foto nota", hasReceipt ? 1 : 0, () -> {
+            cameraForExtra = false;
+            cameraForReceipt = true;
+            askForCamera();
+        });
+        s.addButton("Pilih dari galeri", 1, () -> pickReceipt.launch(new PickVisualMediaRequest.Builder()
+                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE).build()));
+        s.show();
+    }
+
+    private void importReceipt(Uri uri) {
+        io.execute(() -> {
+            try {
+                String path = ImageStore.importUri(this, uri);
+                runOnUiThread(() -> readReceipt(path));
+            } catch (Exception e) {
+                runOnUiThread(() -> toast("Gagal membuka foto"));
+            }
+        });
+    }
+
+    private void readReceipt(String path) {
+        if (isFinishing() || isDestroyed()) return;
+        ReceiptFill.read(this, path, (r, total, date, store) -> {
+            syncFromViews();
+            // foto nota baru dipasang setelah isinya dipakai, bukan saat dibatalkan atau gagal terbaca
+            item.receiptPhoto = path;
+            if (total && etPrice != null) {
+                etPrice.setText(String.format(new java.util.Locale("id", "ID"), "%,d", r.total));
+            }
+            if (date) item.acquiredAt = r.date;
+            if (store) item.store = r.store;
+            buildForm();
+            toast("Diisi dari nota");
         });
     }
 
@@ -734,6 +968,7 @@ public class ItemFormActivity extends BaseActivity {
 
     private void openCamera() {
         cameraForExtra = false;
+        cameraForReceipt = false;
         askForCamera();
     }
 
@@ -757,7 +992,8 @@ public class ItemFormActivity extends BaseActivity {
             try {
                 ImageStore.normalizeInPlace(f);
                 runOnUiThread(() -> {
-                    if (cameraForExtra) addPhoto(f.getAbsolutePath());
+                    if (cameraForReceipt) readReceipt(f.getAbsolutePath());
+                    else if (cameraForExtra) addPhoto(f.getAbsolutePath());
                     else applyPhoto(f.getAbsolutePath());
                 });
             } catch (Exception e) {

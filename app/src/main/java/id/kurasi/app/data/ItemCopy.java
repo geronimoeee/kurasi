@@ -25,6 +25,8 @@ public final class ItemCopy {
         it.setId = src.setId;
         it.tierOverride = src.tierOverride;
         it.acquiredAt = now;
+        it.location = src.location;
+        it.barcode = src.barcode;
         it.values = new HashMap<>(src.values);
         return it;
     }

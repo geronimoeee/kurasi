@@ -48,7 +48,7 @@ public class SalesActivity extends ScrollScreenActivity {
         stage.setOrientation(LinearLayout.VERTICAL);
         stage.setBackgroundResource(R.drawable.bg_stage);
         stage.setPadding(dp(18), dp(16), dp(18), dp(18));
-        stage.addView(text(s.sold.size() + " BARANG TERJUAL", R.style.Neo_Mono, 11, Neo.STAGE_MUTED));
+        stage.addView(text((s.sold.size() - s.traded) + " BARANG TERJUAL" + (s.traded > 0 ? " · " + s.traded + " DITUKAR" : ""), R.style.Neo_Mono, 11, Neo.STAGE_MUTED));
         stage.addView(text(hidden ? "Rp ••••" : Fmt.rp(s.proceeds), R.style.Neo_Display, 40, Neo.STAGE_TEXT));
         String result = s.priced == 0 ? "Isi harga jual untuk melihat untung atau ruginya."
                 : hidden ? "Untung rugi disembunyikan."
@@ -116,7 +116,8 @@ public class SalesActivity extends ScrollScreenActivity {
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         info.addView(name);
         String when = it.soldAt > 0 ? Fmt.date(it.soldAt) : "Tanggal belum diisi";
-        String price = it.soldPrice <= 0 ? "harga jual belum diisi" : hidden ? "Rp ••••" : Fmt.rp(it.soldPrice);
+        String price = it.traded() ? "ditukar dengan " + it.tradeWith
+                : it.soldPrice <= 0 ? "harga jual belum diisi" : hidden ? "Rp ••••" : Fmt.rp(it.soldPrice);
         info.addView(text((when + " · " + price).toUpperCase(Locale.ROOT), R.style.Neo_Label, 10, Neo.MUTED));
         LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         il.setMarginStart(dp(10));

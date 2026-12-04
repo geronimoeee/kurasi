@@ -13,7 +13,7 @@ import id.kurasi.app.data.Models.ValueRecord;
 public final class Timeline {
     private Timeline() {}
 
-    public enum Kind { ACQUIRED, VALUE, LOAN, RETURN, WARRANTY, SOLD }
+    public enum Kind { ACQUIRED, VALUE, LOAN, RETURN, WARRANTY, SOLD, TRADE }
 
     public static final class Event {
         public final long at;
@@ -47,7 +47,10 @@ public final class Timeline {
         if (it.warrantyUntil > 0 && it.warrantyUntil <= now) {
             out.add(new Event(it.warrantyUntil, Kind.WARRANTY, "", 0));
         }
-        if (Models.S_SOLD.equals(it.status) && it.soldAt > 0) {
+        if (Models.S_SOLD.equals(it.status) && it.soldAt > 0 && it.traded()) {
+            // who berisi barang pengganti, lalu nama teman tukar kalau dicatat
+            out.add(new Event(it.soldAt, Kind.TRADE, it.tradeWith + (it.tradeFrom.isEmpty() ? "" : " dari " + it.tradeFrom), 0));
+        } else if (Models.S_SOLD.equals(it.status) && it.soldAt > 0) {
             out.add(new Event(it.soldAt, Kind.SOLD, "", it.soldPrice));
         }
         // pada waktu yang sama, yang secara urutan terjadi belakangan tampil di atas

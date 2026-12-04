@@ -33,6 +33,13 @@ public class CardView extends View {
     private final Matrix shineMove = new Matrix();
     private Shader shineShader;
     private final Path star = new Path();
+    /** Kartu baru yang belum dibuka: sisi tertutup, dengan lambang yang berdenyut sewarna tiernya. */
+    private boolean sealed;
+    private float glow;
+    private static final String SEALED_DESCRIPTION = "Kartu baru masih tertutup, ketuk untuk membukanya";
+    /** Tulisan di sisi tertutup. Kartu misteri tidak memberi petunjuk tier lewat warna lambangnya. */
+    private String sealTitle = "KARTU BARU", sealHint = "KETUK UNTUK MEMBUKA", sealDescription = SEALED_DESCRIPTION;
+    private boolean mystery;
 
     public CardView(Context c) {
         super(c);
@@ -50,7 +57,7 @@ public class CardView extends View {
 
     public void setData(CardRenderer.Data d) {
         this.data = d;
-        setContentDescription(flipped ? BACK_DESCRIPTION : describe(d));
+        setContentDescription(sealed ? sealDescription : flipped ? BACK_DESCRIPTION : describe(d));
         invalidate();
     }
 
@@ -154,9 +161,106 @@ public class CardView extends View {
         }
     }
 
+    public void setSealed(boolean value) {
+        sealed = value;
+        setContentDescription(sealed ? sealDescription : describe(data));
+        invalidate();
+    }
+
+    /** Tutup kartu tanpa petunjuk tier, dengan tulisan sendiri. Dipakai untuk kartu lawan di Adu kartu. */
+    public void setMystery(String title, String hint, String description) {
+        mystery = true;
+        sealTitle = title;
+        sealHint = hint;
+        sealDescription = description;
+        setSealed(true);
+    }
+
+    public boolean isSealed() {
+        return sealed;
+    }
+
+    /** Denyut lambang kartu tertutup, 0..1. */
+    public void setGlow(float value) {
+        glow = value;
+        if (sealed) invalidate();
+    }
+
+    /** Buka kartu tertutup: berputar setengah, ganti ke sisi depan, lalu memantul ke ukuran semula. */
+    public void unseal(Runnable done) {
+        if (!sealed || animating) return;
+        animating = true;
+        setCameraDistance(9000 * getResources().getDisplayMetrics().density);
+        animate().rotationY(90f).scaleX(1.06f).scaleY(1.06f).setDuration(180).withEndAction(() -> {
+            setSealed(false);
+            setRotationY(-90f);
+            animate().rotationY(0f).scaleX(1f).scaleY(1f).setDuration(320)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(1.8f))
+                    .withEndAction(() -> {
+                        animating = false;
+                        if (done != null) done.run();
+                    }).start();
+        }).start();
+    }
+
+    /** Sisi tertutup: badan gelap, bingkai foil, dan lambang di tengah. */
+    private void drawSealed(Canvas cv) {
+        float w = getWidth(), h = getHeight();
+        float f = w / 300f, s = 6 * f, stroke = 3 * f, radius = 24 * f;
+        float fw = w - s, fh = h - s;
+        mark.setShader(null);
+        mark.setStyle(Paint.Style.FILL);
+        mark.setColor(Neo.INK);
+        frame.set(s, s, w, h);
+        cv.drawRoundRect(frame, radius, radius, mark);
+        mark.setColor(Neo.STAGE);
+        frame.set(stroke / 2, stroke / 2, fw - stroke / 2, fh - stroke / 2);
+        cv.drawRoundRect(frame, radius, radius, mark);
+        // bingkai foil
+        mark.setStyle(Paint.Style.STROKE);
+        mark.setStrokeWidth(5 * f);
+        mark.setShader(new LinearGradient(0, 0, fw, fh,
+                new int[]{0xFF7CF0E0, 0xFF8FB4FF, 0xFFD59BFF, 0xFFFFB27A}, null, Shader.TileMode.CLAMP));
+        frame.inset(12 * f, 12 * f);
+        cv.drawRoundRect(frame, 16 * f, 16 * f, mark);
+        mark.setShader(null);
+
+        // lambang: lingkaran sewarna tier yang berdenyut, berisi huruf K
+        float cx = fw / 2, cy = fh / 2 - 10 * f;
+        int tierColor = mystery || data == null ? Neo.STAGE_TEXT : data.tier.color;
+        mark.setStyle(Paint.Style.FILL);
+        mark.setColor(tierColor);
+        mark.setAlpha(Math.round(50 + 70 * glow));
+        cv.drawCircle(cx, cy, (62 + 10 * glow) * f, mark);
+        mark.setAlpha(255);
+        cv.drawCircle(cx, cy, 46 * f, mark);
+        mark.setStyle(Paint.Style.STROKE);
+        mark.setStrokeWidth(3 * f);
+        mark.setColor(Neo.ON_FILL);
+        cv.drawCircle(cx, cy, 46 * f, mark);
+        android.text.TextPaint letter = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+        letter.setTypeface(id.kurasi.app.util.Fonts.display(getContext()));
+        letter.setTextSize(58 * f);
+        letter.setColor(Neo.ON_FILL);
+        cv.drawText("K", cx - letter.measureText("K") / 2, cy + 20 * f, letter);
+
+        android.text.TextPaint label = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+        label.setTypeface(id.kurasi.app.util.Fonts.bold(getContext()));
+        label.setTextSize(13 * f);
+        label.setLetterSpacing(0.12f);
+        label.setColor(Neo.STAGE_TEXT);
+        // nama pemain yang panjang dipendekkan supaya tidak keluar dari bingkai
+        String title = android.text.TextUtils.ellipsize(sealTitle, label, fw - 56 * f,
+                android.text.TextUtils.TruncateAt.END).toString();
+        cv.drawText(title, cx - label.measureText(title) / 2, cy + 96 * f, label);
+        label.setColor(Neo.STAGE_MUTED);
+        label.setTextSize(11 * f);
+        cv.drawText(sealHint, cx - label.measureText(sealHint) / 2, fh - 34 * f, label);
+    }
+
     /** Balik kartu dengan animasi putar: separuh putaran, ganti sisi, lalu lanjut. */
     public void flip() {
-        if (data == null || compact || animating) return;
+        if (data == null || compact || animating || sealed) return;
         animating = true;
         setCameraDistance(9000 * getResources().getDisplayMetrics().density);
         animate().rotationY(90f).setDuration(150).withEndAction(() -> {
@@ -204,6 +308,10 @@ public class CardView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         if (data == null) return;
+        if (sealed) {
+            drawSealed(canvas);
+            return;
+        }
         if (flipped) CardRenderer.drawBack(getContext(), canvas, getWidth(), getHeight(), data);
         else CardRenderer.draw(getContext(), canvas, getWidth(), getHeight(), compact, data);
         if (!flipped && !compact) drawShine(canvas);

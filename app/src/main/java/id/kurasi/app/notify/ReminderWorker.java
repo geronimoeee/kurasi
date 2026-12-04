@@ -20,6 +20,8 @@ import id.kurasi.app.data.Models;
 import id.kurasi.app.data.Models.Item;
 import id.kurasi.app.data.Models.Loan;
 import id.kurasi.app.data.Repo;
+import id.kurasi.app.util.Anniversary;
+import id.kurasi.app.util.CareDue;
 import id.kurasi.app.util.AutoBackup;
 import id.kurasi.app.util.BackupReminder;
 import id.kurasi.app.util.Prefs;
@@ -84,6 +86,67 @@ public class ReminderWorker extends Worker {
             String key = "war_" + it.id + "_" + stage;
             if (Prefs.wasNotified(c, key)) continue;
             if (Notifier.warranty(c, it, (int) days)) Prefs.markNotified(c, key);
+        }
+
+        // hari jadi barang: sekali per barang per tahun
+        java.util.TimeZone tz = java.util.TimeZone.getDefault();
+        List<Item> birthdays = new java.util.ArrayList<>();
+        List<Integer> ages = new java.util.ArrayList<>();
+        for (Item it : repo.items(0, Models.S_OWNED, null)) {
+            int years = Anniversary.yearsOn(it.acquiredAt, now, tz);
+            if (years > 0 && !Prefs.wasNotified(c, "anniv_" + it.id + "_" + years)) {
+                birthdays.add(it);
+                ages.add(years);
+            }
+        }
+        if (birthdays.size() > 3) {
+            if (Notifier.anniversaries(c, birthdays.size(), birthdays.get(0).name)) {
+                for (int i = 0; i < birthdays.size(); i++) {
+                    Prefs.markNotified(c, "anniv_" + birthdays.get(i).id + "_" + ages.get(i));
+                }
+            }
+        } else {
+            for (int i = 0; i < birthdays.size(); i++) {
+                if (Notifier.anniversary(c, birthdays.get(i), ages.get(i))) {
+                    Prefs.markNotified(c, "anniv_" + birthdays.get(i).id + "_" + ages.get(i));
+                }
+            }
+        }
+
+        // jadwal perawatan: sekali per jadwal per tanggal jatuh tempo, jadi setelah dirawat bisa mengingatkan lagi
+        List<Models.Care> careDue = new java.util.ArrayList<>();
+        List<String> careKeys = new java.util.ArrayList<>();
+        java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT);
+        for (Models.Care t : CareDue.byDue(repo.allCare())) {
+            if (!CareDue.isDue(t, now, tz)) continue;
+            String key = "care_" + t.id + "_" + day.format(new java.util.Date(CareDue.dueAt(t)));
+            if (Prefs.wasNotified(c, key)) continue;
+            careDue.add(t);
+            careKeys.add(key);
+        }
+        if (careDue.size() > 3) {
+            if (Notifier.cares(c, careDue.size(), careDue.get(0).name + " " + careDue.get(0).itemName)) {
+                for (String key : careKeys) Prefs.markNotified(c, key);
+            }
+        } else {
+            for (int i = 0; i < careDue.size(); i++) {
+                Models.Care t = careDue.get(i);
+                if (Notifier.care(c, t, CareDue.daysLeft(CareDue.dueAt(t), now, tz))) {
+                    Prefs.markNotified(c, careKeys.get(i));
+                }
+            }
+        }
+
+        // foto perkembangan: sekali per barang per tanggal jatuh tempo, dihitung dari foto terakhir
+        for (long[] p : repo.progressReminders()) {
+            Item it = repo.item(p[0]);
+            if (it == null || it.progressEvery <= 0) continue;
+            long due = p[1] + it.progressEvery * DAY;
+            int left = CareDue.daysLeft(due, now, tz);
+            if (left > 0) continue;
+            String key = "prog_" + it.id + "_" + day.format(new java.util.Date(due));
+            if (Prefs.wasNotified(c, key)) continue;
+            if (Notifier.progress(c, it, -left)) Prefs.markNotified(c, key);
         }
 
         // batas pengeluaran bulanan: 80% dan 100%

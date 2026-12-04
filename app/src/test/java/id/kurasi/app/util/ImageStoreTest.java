@@ -32,6 +32,20 @@ public class ImageStoreTest {
     }
 
     @Test
+    public void cropBoxTurnsFractionsIntoPixels() {
+        assertArrayEquals(new int[]{100, 50, 200, 100}, ImageStore.cropBox(400, 200, 0.25f, 0.25f, 0.75f, 0.75f));
+        // sudut terbalik tetap menghasilkan kotak yang sama
+        assertArrayEquals(new int[]{100, 50, 200, 100}, ImageStore.cropBox(400, 200, 0.75f, 0.75f, 0.25f, 0.25f));
+    }
+
+    @Test
+    public void cropBoxStaysInsideTheImage() {
+        assertArrayEquals(new int[]{0, 0, 400, 200}, ImageStore.cropBox(400, 200, -0.2f, -1f, 1.5f, 2f));
+        // kotak selebar nol tetap paling kecil 1 piksel, termasuk di tepi kanan bawah
+        assertArrayEquals(new int[]{399, 199, 1, 1}, ImageStore.cropBox(400, 200, 1f, 1f, 1f, 1f));
+    }
+
+    @Test
     public void fitNeverEnlarges() {
         assertArrayEquals(new int[]{200, 100}, ImageStore.fit(200, 100, 540));
         assertArrayEquals(new int[]{540, 1}, ImageStore.fit(5000, 2, 540));

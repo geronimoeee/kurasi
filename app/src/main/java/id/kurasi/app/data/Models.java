@@ -30,6 +30,8 @@ public final class Models {
         public String template = "";
         public String prefix = "";
         public int position;
+        /** Gaya bingkai kartu (lihat util.Frames). Kosong = standar. */
+        public String frame = "";
         public List<FieldDef> fields = new ArrayList<>();
     }
 
@@ -80,6 +82,24 @@ public final class Models {
         /** Tanggal jual, hanya berarti kalau status Terjual. 0 = tidak tercatat. */
         public long soldAt;
         public boolean favorite;
+        /** Path gambar tanda tangan (PNG transparan) yang tampil di kartu. Kosong = tidak ada. */
+        public String signature = "";
+        /** Tempat barang disimpan, misalnya "Rak buku atas". Kosong = belum dicatat. */
+        public String location = "";
+        /** Path rekaman suara cerita barang (.m4a). Kosong = tidak ada. */
+        public String storyAudio = "";
+        /** Barang yang didapat dari tukar, hanya berarti kalau status Terjual. Kosong = dijual biasa. */
+        public String tradeWith = "";
+        /** Teman tukar, boleh kosong. */
+        public String tradeFrom = "";
+        /** Barcode atau ISBN kemasan, hanya angka. Kosong = tidak dicatat. */
+        public String barcode = "";
+        /** Barang dimiliki yang boleh ditukar dengan teman. */
+        public boolean tradeable;
+        /** Tabungan yang sudah terkumpul untuk barang wishlist. */
+        public long saved;
+        /** Ingatkan foto perkembangan tiap sekian hari. 0 = mati. */
+        public int progressEvery;
         /** Path foto selain sampul. null = belum dibaca, jadi menyimpan item tidak mengubahnya. */
         public java.util.ArrayList<String> morePhotos;
         /** Nilai field dinamis: id field -> isi. */
@@ -87,7 +107,58 @@ public final class Models {
         // Diisi dari JOIN saat daftar dimuat
         public String collectionName = "";
         public int collectionColor;
+        public String collectionFrame = "";
         public boolean loaned;
+
+        /** Barang yang dilepas dengan cara ditukar, bukan dijual. */
+        public boolean traded() {
+            return Models.S_SOLD.equals(status) && tradeWith != null && !tradeWith.trim().isEmpty();
+        }
+    }
+
+    /** Satu jadwal perawatan barang, misalnya "Siram" tiap 3 hari. */
+    public static class Care {
+        public long id;
+        public long itemId;
+        public String name = "";
+        public int everyDays = 7;
+        /** Terakhir dirawat, 0 = belum pernah sejak jadwal dibuat. */
+        public long lastDone;
+        public int timesDone;
+        public long createdAt;
+        // diisi dari JOIN untuk daftar semua jadwal
+        public String itemName = "";
+        public String itemCode = "";
+        public String itemPhoto = "";
+    }
+
+    /** Satu catatan perawatan yang sudah dilakukan. */
+    public static class CareLog {
+        public long id;
+        public long careId;
+        public long itemId;
+        public long doneAt;
+        public String note = "";
+    }
+
+    /** Satu catatan kerusakan barang. */
+    public static class Damage {
+        public long id;
+        public long itemId;
+        public long at;
+        public String note = "";
+        public String photo = "";
+        /** Kondisi barang setelah rusak. Kosong = kondisi tidak diubah. */
+        public String condition = "";
+    }
+
+    /** Satu foto perkembangan barang. */
+    public static class Progress {
+        public long id;
+        public long itemId;
+        public String path = "";
+        public long takenAt;
+        public String note = "";
     }
 
     public static class Loan {
@@ -124,6 +195,13 @@ public final class Models {
         public String name = "";
         public int targetCount;
         public int count;
+    }
+
+    /** Koleksi pintar: saringan Binder yang disimpan dengan nama (lihat util.SmartFilter). */
+    public static class Smart {
+        public long id;
+        public String name = "";
+        public String spec = "";
     }
 
     public static class Stat {

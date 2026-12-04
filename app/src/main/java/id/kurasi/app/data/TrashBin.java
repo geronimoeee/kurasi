@@ -22,7 +22,8 @@ final class TrashBin {
 
     private static final String ITEM = "item";
     /** Tabel anak item yang ikut dibungkus. */
-    private static final String[] CHILDREN = {"item_values", "value_history", "loans", "item_photos"};
+    private static final String[] CHILDREN = {"item_values", "value_history", "loans", "item_photos", "care_tasks",
+            "progress_photos", "care_log", "usage_log", "damage_notes"};
 
     /** Mengembalikan id isi sampah yang baru, atau 0 kalau itemnya tidak ada. */
     static long put(SQLiteDatabase d, long itemId, long now) {
@@ -69,17 +70,26 @@ final class TrashBin {
         if (set != null && set > 0 && !exists(d, "sets", "_id", "" + set)) item.put("set_id", 0);
         long itemId = d.insertOrThrow("items", null, item);
 
+        // jadwal perawatan mendapat id baru, jadi riwayatnya diarahkan ke id yang baru itu
+        Map<Long, Long> careIds = new java.util.HashMap<>();
         for (String table : CHILDREN) {
             JSONArray rows = data.optJSONArray(table);
             if (rows == null) continue;
             for (int i = 0; i < rows.length(); i++) {
                 ContentValues v = values(rows.getJSONObject(i));
+                Long oldRowId = v.getAsLong("_id");
                 v.remove("_id");
                 v.put("item_id", itemId);
                 // detail yang sudah dihapus dari koleksinya tidak bisa dipasang lagi
                 if ("item_values".equals(table)
                         && !exists(d, "field_defs", "_id", v.getAsString("field_id"))) continue;
-                d.insertOrThrow(table, null, v);
+                if ("care_log".equals(table)) {
+                    Long careId = careIds.get(v.getAsLong("care_id"));
+                    if (careId == null) continue;
+                    v.put("care_id", careId);
+                }
+                long newId = d.insertOrThrow(table, null, v);
+                if ("care_tasks".equals(table) && oldRowId != null) careIds.put(oldRowId, newId);
             }
         }
         d.delete("trash", "_id=?", new String[]{"" + trashId});
@@ -113,9 +123,17 @@ final class TrashBin {
                 JSONObject item = data.getJSONObject(ITEM);
                 add(out, item.optString("photo"));
                 add(out, item.optString("receipt_photo"));
-                JSONArray more = data.optJSONArray("item_photos");
-                for (int i = 0; more != null && i < more.length(); i++) {
-                    add(out, more.getJSONObject(i).optString("path"));
+                add(out, item.optString("signature"));
+                add(out, item.optString("story_audio"));
+                for (String table : new String[]{"item_photos", "progress_photos"}) {
+                    JSONArray more = data.optJSONArray(table);
+                    for (int i = 0; more != null && i < more.length(); i++) {
+                        add(out, more.getJSONObject(i).optString("path"));
+                    }
+                }
+                JSONArray damage = data.optJSONArray("damage_notes");
+                for (int i = 0; damage != null && i < damage.length(); i++) {
+                    add(out, damage.getJSONObject(i).optString("photo"));
                 }
             }
         } catch (JSONException e) {
@@ -134,16 +152,26 @@ final class TrashBin {
         JSONObject item = data.getJSONObject(ITEM);
         item.put("photo", Repo.remapPhoto(item.optString("photo"), photoMap));
         item.put("receipt_photo", Repo.remapPhoto(item.optString("receipt_photo"), photoMap));
-        JSONArray more = data.optJSONArray("item_photos");
-        JSONArray kept = new JSONArray();
-        for (int i = 0; more != null && i < more.length(); i++) {
-            JSONObject photo = more.getJSONObject(i);
-            String path = Repo.remapPhoto(photo.optString("path"), photoMap);
-            if (path.isEmpty()) continue;
-            photo.put("path", path);
-            kept.put(photo);
+        if (item.has("signature")) item.put("signature", Repo.remapPhoto(item.optString("signature"), photoMap));
+        if (item.has("story_audio")) item.put("story_audio", Repo.remapPhoto(item.optString("story_audio"), photoMap));
+        for (String table : new String[]{"item_photos", "progress_photos"}) {
+            JSONArray more = data.optJSONArray(table);
+            if (more == null) continue;
+            JSONArray kept = new JSONArray();
+            for (int i = 0; i < more.length(); i++) {
+                JSONObject photo = more.getJSONObject(i);
+                String path = Repo.remapPhoto(photo.optString("path"), photoMap);
+                if (path.isEmpty()) continue;
+                photo.put("path", path);
+                kept.put(photo);
+            }
+            data.put(table, kept);
         }
-        data.put("item_photos", kept);
+        JSONArray damage = data.optJSONArray("damage_notes");
+        for (int i = 0; damage != null && i < damage.length(); i++) {
+            JSONObject note = damage.getJSONObject(i);
+            note.put("photo", Repo.remapPhoto(note.optString("photo"), photoMap));
+        }
         return data.toString();
     }
 

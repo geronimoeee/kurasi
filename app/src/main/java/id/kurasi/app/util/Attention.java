@@ -5,7 +5,6 @@ import android.content.Context;
 import java.util.ArrayList;
 import java.util.List;
 
-import id.kurasi.app.data.Models;
 import id.kurasi.app.data.Models.Item;
 import id.kurasi.app.data.Models.Loan;
 import id.kurasi.app.data.Repo;
@@ -15,6 +14,7 @@ public final class Attention {
     private Attention() {}
 
     private static final long DAY = 24L * 3600 * 1000;
+    private static final int WARRANTY_DAYS = 30;
 
     public static final class Note {
         public final String title, detail;
@@ -38,18 +38,14 @@ public final class Attention {
             out.add(new Note(l.dueAt < now ? "Pinjaman terlambat" : "Jatuh tempo besok",
                     l.itemName + " dipinjam " + l.borrower + ", tempo " + Fmt.date(l.dueAt), l.itemId));
         }
-        List<Item> items = repo.items(0, null, null);
-        for (Item it : items) {
+        // hanya barang yang relevan yang dibaca, karena daftar ini dihitung ulang setiap Binder tampil
+        for (Item it : repo.warrantyEndingBetween(now, now + WARRANTY_DAYS * DAY)) {
             long days = (long) Math.ceil((it.warrantyUntil - now) / (double) DAY);
-            if (Models.S_OWNED.equals(it.status) && it.warrantyUntil > now && days <= 30) {
-                out.add(new Note("Garansi hampir habis", it.name + ", sisa " + days + " hari", it.id));
-            }
+            out.add(new Note("Garansi hampir habis", it.name + ", sisa " + days + " hari", it.id));
         }
-        for (Item it : items) {
-            if (Models.S_WISHLIST.equals(it.status) && it.targetPrice > 0 && it.price > 0 && it.price <= it.targetPrice) {
-                String price = Prefs.hideValue(c) ? "Rp ••••" : Fmt.rp(it.price);
-                out.add(new Note("Harga sudah di bawah target", it.name + ", sekarang " + price, it.id));
-            }
+        for (Item it : repo.wishlistAtTarget()) {
+            String price = Prefs.hideValue(c) ? "Rp ••••" : Fmt.rp(it.price);
+            out.add(new Note("Harga sudah di bawah target", it.name + ", sekarang " + price, it.id));
         }
         if (BackupReminder.isDue(now, Prefs.lastBackup(c), 0, repo.firstItemAt())) {
             out.add(new Note("Waktunya mencadangkan data", "Koleksimu hanya tersimpan di HP ini", 0));

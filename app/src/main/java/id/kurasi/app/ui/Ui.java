@@ -62,6 +62,19 @@ public final class Ui {
         return t;
     }
 
+    /**
+     * Tombol sempit (berbagi baris dengan tombol lain): teksnya tetap satu baris dan mengecil sampai muat, dengan
+     * jarak dari tepi, supaya tidak terpotong atau menempel ke garis di layar kecil dan ukuran huruf besar.
+     */
+    public static TextView oneLine(TextView t) {
+        Context c = t.getContext();
+        t.setMaxLines(1);
+        t.setPadding(Neo.dp(c, 10), t.getPaddingTop(), Neo.dp(c, 10), t.getPaddingBottom());
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                t, 9, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        return t;
+    }
+
     /** Panel judul gelap yang sama di semua layar: tombol kembali, judul, dan motif kartu. [subtitle] boleh null. */
     public static LinearLayout header(Context c, String title, String subtitle, Runnable back) {
         LinearLayout box = new LinearLayout(c);
@@ -143,16 +156,33 @@ public final class Ui {
         img.setBackground(Neo.flat(c, Neo.BG, 12));
         img.setPadding(Neo.dp(c, 2), Neo.dp(c, 2), Neo.dp(c, 2), Neo.dp(c, 2));
         img.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        android.graphics.Bitmap b = id.kurasi.app.util.ImageStore.load(photo, 200);
-        if (b != null) {
-            img.setScaleType(ImageView.ScaleType.FIT_XY);
-            img.setImageDrawable(id.kurasi.app.ui.view.PhotoFit.drawable(b, Neo.dp(c, 10)));
+        android.graphics.Bitmap hit = id.kurasi.app.util.ImageStore.cached(photo, THUMB);
+        if (hit != null) {
+            showThumb(c, img, hit);
+        } else if (photo == null || photo.isEmpty()) {
+            noPhoto(img);
         } else {
-            img.setImageResource(R.drawable.ic_image);
-            img.setImageTintList(android.content.res.ColorStateList.valueOf(Neo.INK));
-            img.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            // dibaca di thread latar: daftar panjang berisi foto kamera akan tersendat kalau dibaca satu per satu di sini
+            id.kurasi.app.util.ImageStore.loadAsync(photo, THUMB, () -> true, b -> {
+                if (b != null) showThumb(c, img, b);
+                else noPhoto(img);
+            });
         }
         return img;
+    }
+
+    private static final int THUMB = 200;
+
+    private static void showThumb(Context c, ImageView img, android.graphics.Bitmap b) {
+        img.setImageTintList(null);
+        img.setScaleType(ImageView.ScaleType.FIT_XY);
+        img.setImageDrawable(id.kurasi.app.ui.view.PhotoFit.drawable(b, Neo.dp(c, 10)));
+    }
+
+    private static void noPhoto(ImageView img) {
+        img.setImageResource(R.drawable.ic_image);
+        img.setImageTintList(android.content.res.ColorStateList.valueOf(Neo.INK));
+        img.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
     }
 
     /** Beri tinggi 58dp dan jarak ke tombol. */

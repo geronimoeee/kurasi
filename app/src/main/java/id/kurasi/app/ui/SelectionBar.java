@@ -22,6 +22,8 @@ final class SelectionBar {
 
         void selectAll();
 
+        void collage();
+
         void labels();
 
         void lend();
@@ -55,7 +57,11 @@ final class SelectionBar {
         count.setTextSize(22);
         count.setTextColor(Neo.STAGE_TEXT);
         count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        // satu baris dan mengecil di layar sempit atau huruf besar, tidak dipatahkan per huruf
+        count.setMaxLines(1);
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                count, 14, 22, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, Neo.dp(c, 30), 1);
         cl.setMarginStart(Neo.dp(c, 12));
         top.addView(count, cl);
 
@@ -68,6 +74,7 @@ final class SelectionBar {
         buttons.add(action(row, "Label", R.drawable.ic_qr, Neo.CYAN, actions::labels));
         buttons.add(action(row, "Pinjam", R.drawable.ic_swap, Neo.SKY, actions::lend));
         buttons.add(action(row, "Pindah", R.drawable.ic_grid, Neo.LAVENDER, actions::move));
+        buttons.add(action(row, "Kolase", R.drawable.ic_image, Neo.ACCENT, actions::collage));
         buttons.add(action(row, "Terjual", R.drawable.ic_check, Neo.MINT, actions::sold));
         buttons.add(action(row, "Hapus", R.drawable.ic_trash, Neo.PINK, actions::trash));
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(

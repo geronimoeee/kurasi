@@ -125,9 +125,10 @@ public class ShowcaseActivity extends BaseActivity {
         root.addView(caption);
 
         LinearLayout actions = new LinearLayout(this);
+        actions.setBaselineAligned(false);
         actions.setPadding(dp(20), dp(12), dp(20), dp(16));
-        play = Ui.button(this, "Putar otomatis", 1, v -> setPlaying(!playing));
-        share = Ui.button(this, "Bagikan", 0, v -> shareCurrent());
+        play = Ui.oneLine(Ui.button(this, "Putar otomatis", 1, v -> setPlaying(!playing)));
+        share = Ui.oneLine(Ui.button(this, "Bagikan", 0, v -> shareCurrent()));
         actions.addView(play, new LinearLayout.LayoutParams(0, dp(56), 3));
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, dp(56), 2);
         sl.setMarginStart(dp(12));

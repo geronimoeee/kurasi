@@ -6,7 +6,8 @@ scan QR. Dilengkapi daftar peminjaman, cek koleksi dengan scan, statistik pengel
 pencapaian, serta catatan nilai, nota, dan garansi.
 
 Dibuat sebagai proyek akhir mata kuliah Mobile Programming. Native Android, Java + XML, database SQLite, tanpa
-backend. Internet hanya dipakai untuk mengecek dan mengunduh pembaruan dari GitHub Releases (lihat `docs/PEMBARUAN.md`).
+backend. Internet dipakai untuk mengecek dan mengunduh pembaruan dari GitHub Releases (lihat `docs/PEMBARUAN.md`), dan
+sekali saja oleh Google Play services untuk mengunduh model hapus latar dan baca nota. Fotonya tetap diproses di HP.
 
 ## Tampilan
 
@@ -39,16 +40,17 @@ Diambil dari emulator dengan data contoh.
 | Koleksi template dan kustom | Pakai template (Sneakers, Buku, Tanaman, Vinyl, Kamera, Action Figure, Jam Tangan, Kartu Koleksi, Parfum) atau rancang sendiri. Tiap koleksi punya field sendiri: teks, angka, tanggal, pilihan. |
 | Kartu bertier | Skor 0-100 dihitung dari nilai (60%), kondisi (30%), dan lama dimiliki (10%). Tier: Common, Rare (50+), Epic (70+), Legendary (85+). |
 | Bagikan kartu | Kartu digambar di Canvas lalu diekspor jadi PNG. |
-| Pilih banyak | Tekan lama kartu di Binder, lalu cetak label, pinjamkan, pindah koleksi, tandai terjual, atau hapus sekaligus. |
+| Pilih banyak | Tekan lama kartu di Binder, lalu cetak label, pinjamkan, pindah koleksi, tandai terjual, hapus, atau jadikan kolase sekaligus. |
 | Urungkan | Hapus dan tandai terjual bisa dibatalkan langsung dari pesan di bawah layar. |
 | Favorit | Kartu berbintang tampil paling atas di Binder dan bisa disaring. |
 | Kilau foil | Kartu Epic dan Legendary berkilau saat HP dimiringkan (mati kalau animasi sistem dimatikan). |
 | Garansi | Semua garansi dalam satu halaman, dikelompokkan: segera habis, masih berlaku, sudah habis. |
-| Linimasa | Perjalanan satu barang: dibeli, dinilai, dipinjam, kembali, dan dijual. |
+| Linimasa | Perjalanan satu barang: dibeli, dinilai, dipinjam, kembali, dan dijual atau ditukar. |
 | Catatan kepemilikan | Lembar PDF satu barang berisi foto, data, nota, dan QR, dengan atau tanpa angka rupiah. |
 | Scan beruntun | Scan beberapa label, lalu pinjamkan atau kembalikan sekaligus. |
 | Bukti pinjam | QR berisi teks biasa (barang, peminjam, pemilik, tanggal kembali) yang terbaca kamera HP peminjam tanpa aplikasi dan tanpa internet. Bisa dibagikan sebagai gambar, dan discan di Kurasi saat barang kembali. |
 | Penjualan | Riwayat barang terjual, hasil, dan untung rugi per bulan. Belanja per toko ada di Analitik. |
+| Catatan tukar | Barang yang dilepas bisa ditandai ditukar, bukan dijual: dapat barang apa dan dari siapa. Tampil di status, linimasa, dan penjualan (tanpa dihitung untung rugi), dan barang hasil tukarnya bisa langsung dicatat. |
 | Saringan lanjutan | Kondisi, rentang harga, punya foto, dan masih bergaransi. |
 | Rangkuman tahunan | Gambar ringkasan pembelian setahun yang bisa dibagikan, dari halaman Analitik. |
 | Beberapa foto | Sampai 8 foto per barang, bisa diganti sampulnya, dilihat selayar penuh, dan diperbesar. |
@@ -64,44 +66,80 @@ Diambil dari emulator dengan data contoh.
 | Wishlist | Barang incaran dengan target harga. Notifikasi saat harga di bawah target. Daftarnya bisa dibagikan sebagai teks. |
 | Pencapaian | Level kolektor (XP), lencana, dan progres set (misalnya satu seri buku). |
 | Nilai, nota, garansi | Riwayat nilai item, foto nota, dan hitung mundur garansi dengan pengingat. |
-| Pengingat | Pinjaman jatuh tempo, garansi hampir habis, batas pengeluaran bulanan, dan cadangan data (WorkManager, harian). |
+| Pengingat | Pinjaman jatuh tempo, garansi hampir habis, hari jadi barang, jadwal perawatan, batas pengeluaran bulanan, dan cadangan data (WorkManager, harian). |
 | Keamanan | Kunci PIN 4 angka dan sidik jari atau wajah. Tombol mata menyamarkan angka rupiah di layar, widget, dan gambar yang dibagikan. |
 | Cadangan | Cadangan dan pemulihan ZIP (data beserta foto; cadangan JSON lama tetap bisa dipulihkan). Cadangan otomatis mingguan ke folder pilihan, menyimpan 3 yang terbaru. |
 | Ekspor | Laporan koleksi PDF (dengan atau tanpa nilai rupiah) dan CSV. |
 | Layar utama | Widget total nilai koleksi, dan pintasan Scan QR serta Tambah item saat ikon aplikasi ditekan lama. |
 | Data contoh | Isi contoh untuk demo semua fitur. |
+| Hapus latar foto | Benda di foto sampul dipisahkan dari latarnya (ML Kit Subject Segmentation), lalu tampil di kartu dengan latar studio sewarna fotonya. Foto asli bisa dikembalikan selama form masih terbuka. |
+| Isi dari foto nota | Total belanja, tanggal beli, dan nama toko dibaca dari foto nota (ML Kit Text Recognition), lalu dipilih mana yang dipakai. Tersedia di form item dan halaman nilai. |
+| Potong foto | Bingkai potong dengan rasio kotak, 3:4, 4:3, atau bebas, untuk sampul dan foto tambahan. |
+| Warna kartu ikut foto | Pilihan di Pengaturan: badan kartu memakai warna pastel dari warna utama fotonya. |
+| Buka kartu baru | Item yang baru disimpan muncul sebagai kartu tertutup. Diketuk, kartu terbuka dengan serpihan warna; Epic ke atas ditambah sinar, getar, dan kilau. |
+| Adu kartu | Bandingkan dua kartu atribut demi atribut, atau main berdua di satu HP: lima ronde, pemain bergantian memilih atribut, kartu lawan baru dibuka setelah memilih. |
+| Tanda tangan | Tanda tangan jari dengan tinta hitam, putih, emas, atau biru, tampil di pojok foto kartu. |
+| Hari jadi barang | Notifikasi saat barang genap setahun (dua tahun, dan seterusnya) dimiliki, dan kartu hari jadi untuk dibagikan. |
+| Iklan jual | Teks iklan siap tempel (kondisi, lama dimiliki, rincian, harga, nego) dan gambar berisi foto-foto barangnya. |
+| Kolase kartu | Gambar 1080 x 1350 berisi sampai 9 kartu: pilihan dari Binder, skor tertinggi, favorit, terbaru, atau paling lama, per koleksi. |
+| Katalog jual | Daftar harga sampai 12 barang dalam satu gambar beserta teks siap tempel (nomor, kondisi, harga, total, nego). Harga ikut tombol mata: saat disamarkan ditulis "tanya harga". |
+| Koleksi pintar | Saringan Binder (koleksi, tier, status, urutan, kondisi, harga, kata kunci) disimpan dengan nama dan dipakai lagi dari daftar koleksi. |
+| Jadwal perawatan | Perawatan berulang per barang (misalnya siram tiap 3 hari, ganti silica gel tiap bulan) dengan saran nama sesuai koleksi. Tandai sudah dirawat, lihat semua jadwal di Menu, dan dapat pengingat saat waktunya. |
+| Foto perkembangan | Foto bertanggal dari waktu ke waktu, dengan gambar sebelum dan sesudah yang bisa dibagikan. Cocok untuk tanaman atau barang yang dirawat. |
+| Cerita barang | Rekaman suara sampai 2 menit tentang asal-usul barang, diputar dari kartunya dan ikut dicadangkan. |
+| Kirim kartu lewat QR | Kartu dijadikan QR berisi teks biasa. Teman memindainya di Kurasi lalu menyimpannya ke wishlist, tanpa internet; kamera HP biasa juga bisa membaca isinya. |
+| Tebak harga | Permainan lima kartu: kartu tampil tanpa angka, tebak nilainya, poin sesuai kedekatan tebakan, rekor tersimpan. |
+| Bingkai kartu | Gaya bingkai per koleksi: Standar, Holo, Retro, Polaroid, atau Minimal. |
+| Pilih acak | Kocok kartu dari semua koleksi, satu koleksi, atau koleksi pintar, dengan animasi; bisa hanya barang yang ada di rak. |
+| Lokasi simpan | Catat barang disimpan di mana, cari dari kata lokasinya di Binder, dan lihat isi tiap lokasi di Menu. Tiap lokasi punya label QR untuk ditempel di rak atau kotak; memindainya menampilkan isinya. |
+| Riwayat perawatan | Tiap perawatan tercatat beserta keterangannya, dengan hitungan berapa kali berturut-turut dilakukan tepat waktu. |
+| Catat pemakaian | Tombol Dipakai hari ini di kartu. Layar Pemakaian menunjukkan barang yang lama tidak disentuh, yang paling sering dipakai, dan biaya per pakainya. |
+| Cek dobel lewat barcode | Simpan barcode atau ISBN kemasan. Memindai barcode di toko langsung menunjukkan apakah barangnya sudah ada di koleksi atau wishlist, tanpa internet. |
+| Tabungan wishlist | Catat tabungan untuk tiap barang incaran, dengan kemajuan menuju harga target. |
+| Daftar siap tukar | Tandai barang yang boleh ditukar, lalu kirim daftarnya ke teman bersama wishlist. |
+| Kalender koleksi | Pembelian, penjualan, tukar, tempo pinjam, garansi habis, dan jadwal rawat dalam satu kalender bulanan. |
+| Pengingat foto perkembangan | Pilih diingatkan memotret lagi tiap minggu sampai tiap 3 bulan sejak foto terakhir. |
+| Widget perawatan | Widget layar utama berisi jadwal perawatan yang sudah waktunya. |
+| Catatan kerusakan | Keterangan dan foto bukti kerusakan; kondisi barang bisa ikut diturunkan sehingga skornya menyesuaikan. |
 
 ## Teknologi
 
 - Java 17, XML View (tanpa Compose), Material 3 sebagai dasar, gaya neobrutalism dibuat sendiri (drawable XML + Canvas)
-- SQLite (`SQLiteOpenHelper`), 10 tabel dengan relasi `ON DELETE CASCADE`, skema versi 5
+- SQLite (`SQLiteOpenHelper`), 16 tabel dengan relasi `ON DELETE CASCADE`, skema versi 8
 - ZXing (`core` untuk membuat QR, `zxing-android-embedded` untuk memindai)
-- WorkManager untuk pengingat harian, BiometricPrompt untuk kunci
+- WorkManager untuk pengingat harian, BiometricPrompt untuk kunci, MediaRecorder dan MediaPlayer untuk cerita barang
+- ML Kit lewat Google Play services (Subject Segmentation dan Text Recognition), model diunduh sekali dan berjalan di HP
 - Font Barlow Condensed dan Barlow (lisensi OFL), disertakan di `res/font`
 
 ## Struktur
 
 ```
 app/src/main/java/id/kurasi/app/
-  data/    Models, Db (skema), Repo (semua query), Templates, SampleData, TrashBin
-  ui/      Activity per layar, Dock, NeoSheet, LoanSheet, ReceiptSheet, TimelineSheet, Undo, Lock
-  ui/view/ CardRenderer (kartu di Canvas), CardView, ValueChartView, DonutView, ZoomImageView, GlassDock
+  data/    Models, Db (skema), Repo (semua query), Templates, SampleData, TrashBin, SharedCard
+  ui/      Activity per layar, Dock, NeoSheet, LoanSheet, ReceiptSheet, TimelineSheet, Undo, Lock,
+           SignatureSheet, SaleAdSheet, ReceiptFill, CareSheet, StorySheet, CardQrSheet, DamageSheet
+  ui/view/ CardRenderer (kartu di Canvas), CardView, ValueChartView, DonutView, ZoomImageView, GlassDock,
+           CropView, SignatureView, RevealBurst, PhotoFit, PhotoTone
   util/    Rarity (rumus skor), Analytics, Sales, Recap, Warranty, Timeline, ItemFilter, LoanReceipt,
            QrUtil, LabelPdf, ReportPdf, CertificatePdf, StatsCard, RecapCard, ReceiptCard, CsvExport,
-           Backup, AutoBackup, ImageStore, Fmt, Neo, Prefs
+           Backup, AutoBackup, ImageStore, Fmt, Neo, Prefs, Vision (ML Kit), ReceiptReader, PhotoColor,
+           Duel, SaleAd, AdCollage, CollageCard, Anniversary, AnniversaryCard, SmartFilter, CareDue,
+           CardCode, PriceGuess, Frames, SaleList, SaleCatalog, ProgressCompare, Span, Barcodes,
+           Usage, Savings, TradeText, Damages, CalendarEvents, LocationLabel
   notify/  Notifier, ReminderWorker
-  widget/  KurasiWidget
+  widget/  KurasiWidget, CareWidget
 docs/      Activity diagram, naskah video, dan catatan rancangan
 ```
 
 ## Skema database
 
 ```
-collections(_id, name, color, template, prefix, position)
+collections(_id, name, color, template, prefix, position, frame)
 field_defs(_id, collection_id, name, type, options, position)
 items(_id, collection_id, code, name, photo, price, value, condition, acquired_at, status,
       target_price, note, score, set_id, store, receipt_photo, warranty_until, created_at,
-      sold_price, tier_override, sold_at, favorite)
+      sold_price, tier_override, sold_at, favorite, signature, location, story_audio,
+      trade_with, trade_from, barcode, tradeable, saved, progress_every)
 item_values(item_id, field_id, value)        -- nilai field dinamis tiap item
 value_history(_id, item_id, value, at)
 loans(_id, item_id, borrower, loaned_at, due_at, returned_at)
@@ -109,6 +147,12 @@ sets(_id, name, target_count)
 code_counters(prefix, last)                  -- nomor kode terakhir tiap awalan
 item_photos(_id, item_id, path, position)    -- foto tambahan; sampul tetap di items.photo
 trash(_id, collection_id, code, name, photo, deleted_at, data)  -- item terhapus, utuh sebagai JSON
+smart_filters(_id, name, spec, position)     -- koleksi pintar: saringan Binder yang disimpan
+care_tasks(_id, item_id, name, every_days, last_done, times_done, created_at)  -- jadwal perawatan
+progress_photos(_id, item_id, path, taken_at, note)                           -- foto perkembangan
+care_log(_id, care_id, item_id, done_at, note)                                -- riwayat perawatan
+usage_log(_id, item_id, used_at)                                              -- catatan pemakaian
+damage_notes(_id, item_id, at, note, photo, condition)                        -- catatan kerusakan
 ```
 
 ## Cara build
@@ -132,8 +176,8 @@ Untuk mencoba semua fitur, buka Menu, Pengaturan, lalu Muat data contoh.
 
 ## Catatan versi data
 
-Cadangan dari versi ini (skema 5) tidak bisa dipulihkan di aplikasi dengan skema lama, tetapi cadangan lama bisa
-dipulihkan di versi ini. Memasang APK lama di atas data skema 5 membuat aplikasi tidak bisa dibuka.
+Cadangan dari versi ini (skema 8) tidak bisa dipulihkan di aplikasi dengan skema lama, tetapi cadangan lama bisa
+dipulihkan di versi ini. Memasang APK lama di atas data skema 8 membuat aplikasi tidak bisa dibuka.
 
 ## Hak cipta
 

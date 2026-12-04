@@ -3,6 +3,8 @@
     <string name="app_name">Kurasi</string>
     <string name="notif_channel_name">Pengingat Kurasi</string>
     <string name="widget_description">Total nilai koleksi dan jumlah kartu</string>
+    <string name="widget_care_label">Perawatan Kurasi</string>
+    <string name="widget_care_description">Jadwal perawatan yang sudah waktunya hari ini</string>
     <string name="shortcut_scan">Scan QR</string>
     <string name="shortcut_scan_long">Scan label QR</string>
     <string name="shortcut_add">Tambah item</string>

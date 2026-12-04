@@ -21,7 +21,11 @@ import id.kurasi.app.data.Models.Collection;
 import id.kurasi.app.data.Models.FieldDef;
 import id.kurasi.app.data.Repo;
 import id.kurasi.app.data.Templates;
+import id.kurasi.app.ui.view.CardRenderer;
+import id.kurasi.app.ui.view.CardView;
 import id.kurasi.app.ui.view.FlowLayout;
+import id.kurasi.app.util.Frames;
+import id.kurasi.app.util.Rarity;
 import id.kurasi.app.util.Neo;
 
 /** Buat atau ubah koleksi: nama, warna, dan detail yang dicatat per item (tulisan, angka, tanggal, pilihan). */
@@ -105,6 +109,8 @@ public class CollectionEditorActivity extends ScrollScreenActivity {
         sw.setPadding(0, 0, 0, dp(6));
         content.addView(sw);
 
+        addFrames();
+
         content.addView(Ui.label(this, "Detail item · " + col.fields.size()));
         TextView detailHint = new TextView(this, null, 0, R.style.Neo_Body);
         detailHint.setText("Apa saja yang mau kamu catat tentang tiap item? Misalnya Penulis dan Tahun terbit untuk buku, "
@@ -144,9 +150,50 @@ public class CollectionEditorActivity extends ScrollScreenActivity {
                 .show();
     }
 
+    /** Gaya bingkai kartu koleksi ini, dengan contoh kartu kecil di sebelahnya. */
+    private void addFrames() {
+        content.addView(Ui.label(this, "Gaya bingkai kartu"));
+        int sel = Frames.indexOf(col.frame);
+        FlowLayout chips = new FlowLayout(this);
+        for (int i = 0; i < Frames.KEYS.length; i++) {
+            final int index = i;
+            chips.addView(Ui.chip(this, Frames.LABELS[i], i == sel, v -> {
+                col.frame = Frames.KEYS[index];
+                refresh();
+            }));
+        }
+        content.addView(chips);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBaselineAligned(false);
+        CardView sample = new CardView(this);
+        sample.setCompact(true);
+        CardRenderer.Data d = new CardRenderer.Data();
+        d.code = (col.prefix == null || col.prefix.isEmpty() ? "ITM" : col.prefix) + "-001";
+        d.name = col.name == null || col.name.trim().isEmpty() ? "Contoh kartu" : col.name;
+        d.tier = Rarity.EPIC;
+        d.priceText = "RP 1,2 JT · BAGUS";
+        d.frame = Frames.normalize(col.frame);
+        sample.setData(d);
+        sample.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(sample, new LinearLayout.LayoutParams(dp(140), ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView hint = new TextView(this, null, 0, R.style.Neo_Body);
+        hint.setText(Frames.HINTS[sel] + " Berlaku untuk semua kartu di koleksi ini, juga saat dibagikan.");
+        hint.setTextSize(13);
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        hl.setMarginStart(dp(14));
+        row.addView(hint, hl);
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        rl.topMargin = dp(10);
+        rl.bottomMargin = dp(6);
+        content.addView(row, rl);
+    }
+
     /** Ringkasan isian saat ini, untuk mengetahui apakah ada perubahan yang belum disimpan. */
     private String signature() {
-        StringBuilder sb = new StringBuilder(col.name).append('|').append(col.color);
+        StringBuilder sb = new StringBuilder(col.name).append('|').append(col.color).append('|').append(col.frame);
         for (FieldDef f : col.fields) {
             sb.append('|').append(f.name).append(':').append(f.type).append(':').append(f.options);
         }

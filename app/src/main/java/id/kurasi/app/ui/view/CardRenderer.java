@@ -16,8 +16,11 @@ import java.util.Locale;
 import id.kurasi.app.data.Models;
 import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.Fonts;
+import id.kurasi.app.util.Frames;
 import id.kurasi.app.util.ImageStore;
 import id.kurasi.app.util.Neo;
+import id.kurasi.app.util.PhotoColor;
+import id.kurasi.app.util.Prefs;
 import id.kurasi.app.util.QrUtil;
 import id.kurasi.app.util.Rarity;
 
@@ -46,6 +49,12 @@ public final class CardRenderer {
         public final java.util.List<String[]> details = new java.util.ArrayList<>();
         /** QR sisi belakang, dibuat saat pertama kali digambar. */
         Bitmap qr;
+        /** Tanda tangan (PNG transparan), hanya digambar di kartu penuh. Bisa null. */
+        public Bitmap signature;
+        /** Bentuk tanda tangan sebagai topeng, untuk garis tepinya. Dibuat saat pertama kali dibutuhkan. */
+        private Bitmap signatureMask;
+        /** Gaya bingkai koleksinya (lihat Frames). */
+        public String frame = Frames.STANDARD;
 
         /** Samarkan semua angka rupiah di kartu, mengikuti tombol mata. */
         public void hideMoney() {
@@ -58,6 +67,7 @@ public final class CardRenderer {
         public static Data from(Context c, Models.Item it, Models.Collection col) {
             Data d = withoutPhoto(it, col);
             d.photo = ImageStore.load(it.photo, 700);
+            if (it.signature != null && !it.signature.isEmpty()) d.signature = ImageStore.load(it.signature, 600);
             return d;
         }
 
@@ -68,11 +78,12 @@ public final class CardRenderer {
             d.name = it.name.isEmpty() ? "NAMA ITEM" : it.name;
             d.tier = Rarity.of(it.score);
             d.score = it.score;
+            d.frame = Frames.normalize(col != null ? col.frame : it.collectionFrame);
             d.priceText = Fmt.rpJt(it.price).toUpperCase(Locale.ROOT) + " · " + it.condition;
 
             String l1 = "STATUS";
             String v1 = Models.S_WISHLIST.equals(it.status) ? "WISHLIST"
-                    : Models.S_SOLD.equals(it.status) ? "TERJUAL" : "DIMILIKI";
+                    : it.traded() ? "DITUKAR" : Models.S_SOLD.equals(it.status) ? "TERJUAL" : "DIMILIKI";
             if (col != null) {
                 for (Models.FieldDef f : col.fields) {
                     String v = it.values.get(f.id);
@@ -148,9 +159,10 @@ public final class CardRenderer {
     /** export = true: untuk gambar yang dibagikan, selalu memakai garis gelap (tidak mengikuti tema). */
     public static void draw(Context ctx, Canvas cv, float w, float h, boolean compact, Data d, boolean export) {
         final int outline = export ? Neo.ON_FILL : Neo.INK;
+        boolean minimal = Frames.MINIMAL.equals(d.frame);
         float f = compact ? w / 170f : w / 300f;
         float s = (compact ? 4 : 6) * f;       // bayangan keras
-        float stroke = (compact ? 2.5f : 3f) * f;
+        float stroke = (compact ? 2.5f : 3f) * f * (minimal ? 0.55f : 1f);
         float radius = (compact ? 18 : 24) * f;
         float fw = w - s, fh = h - s;           // ukuran kartu tanpa bayangan
         float pad = (compact ? 8 : 14) * f;
@@ -160,12 +172,16 @@ public final class CardRenderer {
         line.setStyle(Paint.Style.STROKE);
         line.setColor(outline);
 
-        // bayangan + badan kartu
-        fill.setColor(outline);
-        cv.drawRoundRect(new RectF(s, s, w, h), radius, radius, fill);
-        fill.setColor(d.tier.color);
+        // bayangan + badan kartu; gaya minimal tanpa bayangan keras
+        if (!minimal) {
+            fill.setColor(outline);
+            cv.drawRoundRect(new RectF(s, s, w, h), radius, radius, fill);
+        }
+        fill.setColor(bodyColor(ctx, d));
         RectF body = new RectF(stroke / 2, stroke / 2, fw - stroke / 2, fh - stroke / 2);
         cv.drawRoundRect(body, radius, radius, fill);
+        float bandBottom = pad + (compact ? 10 : 11) * f * 2.1f + (compact ? 8 : 12) * f / 2;
+        drawFrame(cv, body, radius, f, d, bandBottom);
         line.setStrokeWidth(stroke);
         cv.drawRoundRect(body, radius, radius, line);
 
@@ -204,6 +220,8 @@ public final class CardRenderer {
         float photoBottom = fh - pad - lowerH - gap;
         RectF photo = new RectF(pad, photoTop, fw - pad, Math.max(photoTop + 20 * f, photoBottom));
         drawPhoto(ctx, cv, photo, (compact ? 12 : 16) * f, (compact ? 2 : 2.5f) * f, f, d);
+
+        if (!compact && d.signature != null) drawSignature(cv, photo, f, d);
 
         // skor (hanya kartu penuh)
         if (!compact) drawScore(ctx, cv, photo, f, d.score);
@@ -260,7 +278,7 @@ public final class CardRenderer {
 
         fill.setColor(Neo.INK);
         cv.drawRoundRect(new RectF(s, s, w, h), radius, radius, fill);
-        fill.setColor(d.tier.color);
+        fill.setColor(bodyColor(ctx, d));
         RectF body = new RectF(stroke / 2, stroke / 2, fw - stroke / 2, fh - stroke / 2);
         cv.drawRoundRect(body, radius, radius, fill);
         line.setStrokeWidth(stroke);
@@ -364,6 +382,103 @@ public final class CardRenderer {
         line.setColor(Neo.ON_FILL);
         line.setStrokeWidth(stroke);
         cv.drawRoundRect(r, radius, radius, line);
+    }
+
+    /** Warna badan kartu: warna tier, atau warna dari fotonya kalau dipilih di Pengaturan, lalu disesuaikan bingkai. */
+    public static int bodyColor(Context ctx, Data d) {
+        int base = toneColor(ctx, d);
+        switch (d.frame) {
+            case Frames.POLAROID: return POLAROID_PAPER;
+            case Frames.RETRO: return mix(base, RETRO_PAPER, 0.55f);
+            case Frames.MINIMAL: return mix(base, Neo.WHITE, 0.45f);
+            default: return base;
+        }
+    }
+
+    private static int toneColor(Context ctx, Data d) {
+        if (d.photo != null && Prefs.cardToneFromPhoto(ctx)) return PhotoColor.cardTone(PhotoTone.dominant(d.photo));
+        return d.tier.color;
+    }
+
+    private static final int POLAROID_PAPER = 0xFFFBF8F1, RETRO_PAPER = 0xFFF1E3C4, RETRO_INK = 0xFF7A5A3A;
+    private static final int[] HOLO = {0x66FF9AC8, 0x6696E6FF, 0x66B8FFB0, 0x66FFE27A, 0x66C9A6FF};
+
+    /** Hiasan khas tiap bingkai di atas badan kartu, sebelum isinya digambar. */
+    private static void drawFrame(Canvas cv, RectF body, float radius, float f, Data d, float bandBottom) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        switch (d.frame) {
+            case Frames.HOLO: {
+                Path clip = new Path();
+                clip.addRoundRect(body, radius, radius, Path.Direction.CW);
+                cv.save();
+                cv.clipPath(clip);
+                p.setShader(new android.graphics.LinearGradient(body.left, body.top, body.right, body.bottom, HOLO,
+                        null, android.graphics.Shader.TileMode.MIRROR));
+                cv.drawRect(body, p);
+                cv.restore();
+                break;
+            }
+            case Frames.POLAROID: {
+                // pita warna tier di bagian atas, tempat kode dan tier
+                Path clip = new Path();
+                clip.addRoundRect(body, radius, radius, Path.Direction.CW);
+                cv.save();
+                cv.clipPath(clip);
+                p.setColor(d.tier.color);
+                cv.drawRect(body.left, body.top, body.right, bandBottom, p);
+                cv.restore();
+                break;
+            }
+            case Frames.RETRO: {
+                p.setStyle(Paint.Style.STROKE);
+                p.setColor(RETRO_INK);
+                p.setStrokeWidth(1.2f * f);
+                // dekat tepi supaya tidak menyentuh kode dan harga, juga di kartu kecil yang jaraknya sempit
+                float in = 3.5f * f;
+                RectF inner = new RectF(body.left + in, body.top + in, body.right - in, body.bottom - in);
+                cv.drawRoundRect(inner, Math.max(0, radius - in), Math.max(0, radius - in), p);
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    /** Campuran dua warna: [t] 0 = [a] saja, 1 = [b] saja. */
+    static int mix(int a, int b, float t) {
+        int r = Math.round(((a >> 16) & 0xFF) * (1 - t) + ((b >> 16) & 0xFF) * t);
+        int g = Math.round(((a >> 8) & 0xFF) * (1 - t) + ((b >> 8) & 0xFF) * t);
+        int bl = Math.round((a & 0xFF) * (1 - t) + (b & 0xFF) * t);
+        return 0xFF000000 | (r << 16) | (g << 8) | bl;
+    }
+
+    /** Tanda tangan miring di pojok kiri bawah foto, dengan tepi kontras supaya terbaca di foto apa pun. */
+    private static void drawSignature(Canvas cv, RectF photo, float f, Data d) {
+        Bitmap sig = d.signature;
+        float width = photo.width() * 0.58f;
+        float height = width * sig.getHeight() / Math.max(1f, sig.getWidth());
+        if (height > photo.height() * 0.4f) {
+            height = photo.height() * 0.4f;
+            width = height * sig.getWidth() / Math.max(1f, sig.getHeight());
+        }
+        RectF dst = new RectF(photo.left + 10 * f, photo.bottom - 12 * f - height, photo.left + 10 * f + width,
+                photo.bottom - 12 * f);
+        if (d.signatureMask == null) d.signatureMask = sig.extractAlpha();
+        int ink = PhotoTone.dominant(sig);
+        double lum = PhotoColor.luminance((ink >> 16) & 0xFF, (ink >> 8) & 0xFF, ink & 0xFF);
+        Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        edge.setColor(lum > 0.45 ? 0x99000000 : 0xCCFFFFFF);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        cv.save();
+        cv.rotate(-6, dst.centerX(), dst.centerY());
+        float o = 1.4f * f;
+        float[][] around = {{-o, 0}, {o, 0}, {0, -o}, {0, o}, {-o, -o}, {o, o}, {-o, o}, {o, -o}};
+        for (float[] a : around) {
+            cv.drawBitmap(d.signatureMask, null, new RectF(dst.left + a[0], dst.top + a[1], dst.right + a[0],
+                    dst.bottom + a[1]), edge);
+        }
+        cv.drawBitmap(sig, null, dst, p);
+        cv.restore();
     }
 
     private static void drawScore(Context ctx, Canvas cv, RectF photo, float f, int score) {

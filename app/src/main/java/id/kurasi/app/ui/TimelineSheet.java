@@ -65,6 +65,10 @@ final class TimelineSheet {
                 title = "Garansi berakhir";
                 color = Neo.COMMON;
                 break;
+            case TRADE:
+                title = "Ditukar dengan " + e.who;
+                color = Neo.CYAN;
+                break;
             default:
                 title = "Dijual" + (money.isEmpty() ? "" : " " + money);
                 color = Neo.PINK;

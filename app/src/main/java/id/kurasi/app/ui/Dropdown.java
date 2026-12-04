@@ -79,8 +79,9 @@ public class Dropdown extends LinearLayout {
         frame.setPadding(Neo.dp(c, 8), Neo.dp(c, 8), Neo.dp(c, 12), Neo.dp(c, 12));
         frame.addView(scroll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // lebih dari 6 pilihan: tinggi dibatasi dan daftar bisa digulir
-        int height = options.size() > 6 ? Neo.dp(c, 6 * 46 + 36) : ViewGroup.LayoutParams.WRAP_CONTENT;
+        // lebih dari 6 pilihan: tinggi dibatasi dan daftar bisa digulir; setengah baris ketujuh sengaja
+        // terlihat supaya jelas masih ada pilihan di bawahnya
+        int height = options.size() > 6 ? Neo.dp(c, 6 * 46 + 23 + 20) : ViewGroup.LayoutParams.WRAP_CONTENT;
         PopupWindow popup = new PopupWindow(frame, width, height, true);
         popup.setBackgroundDrawable(new ColorDrawable(0));
         popup.setOutsideTouchable(true);
@@ -105,5 +106,7 @@ public class Dropdown extends LinearLayout {
         }
         // PopupWindow otomatis menggeser daftar supaya tidak keluar layar
         popup.showAsDropDown(this, 0, Neo.dp(c, 4));
+        // pilihan aktif yang jauh di bawah langsung terlihat
+        if (selected > 5) scroll.post(() -> scroll.scrollTo(0, Neo.dp(c, (selected - 4) * 46)));
     }
 }

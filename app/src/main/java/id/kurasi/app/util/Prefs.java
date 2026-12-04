@@ -181,6 +181,33 @@ public final class Prefs {
         sp(c).edit().putLong("auto_failed_at", at).apply();
     }
 
+    /** Badan kartu memakai warna dari fotonya, bukan warna tier. */
+    public static boolean cardToneFromPhoto(Context c) {
+        return sp(c).getBoolean("card_tone_photo", false);
+    }
+
+    public static void setCardToneFromPhoto(Context c, boolean on) {
+        sp(c).edit().putBoolean("card_tone_photo", on).apply();
+    }
+
+    /** Nama pemain terakhir di Adu kartu. */
+    public static String duelName(Context c, int player) {
+        return sp(c).getString("duel_name_" + player, "Pemain " + (player + 1));
+    }
+
+    public static void setDuelName(Context c, int player, String name) {
+        sp(c).edit().putString("duel_name_" + player, name == null ? "" : name.trim()).apply();
+    }
+
+    /** Poin tertinggi permainan Tebak harga, 0 kalau belum pernah main. */
+    public static int guessBest(Context c) {
+        return sp(c).getInt("guess_best", 0);
+    }
+
+    public static void setGuessBest(Context c, int points) {
+        sp(c).edit().putInt("guess_best", points).apply();
+    }
+
     /** Nama pemilik yang ditulis di bukti pinjam, kosong kalau belum diisi. */
     public static String ownerName(Context c) {
         return sp(c).getString("owner_name", "");

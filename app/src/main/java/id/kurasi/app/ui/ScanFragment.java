@@ -26,7 +26,9 @@ import id.kurasi.app.data.Models;
 import id.kurasi.app.data.Models.Item;
 import id.kurasi.app.data.Models.Loan;
 import id.kurasi.app.data.Repo;
+import id.kurasi.app.data.SharedCard;
 import id.kurasi.app.util.Fmt;
+import id.kurasi.app.util.CardCode;
 import id.kurasi.app.util.LoanReceipt;
 import id.kurasi.app.util.Neo;
 import id.kurasi.app.util.QrUtil;
@@ -72,14 +74,40 @@ public class ScanFragment extends ScreenFragment {
                 torch.setContentDescription(on[0] ? "Matikan senter" : "Nyalakan senter");
             });
         }
-        BarcodeCallback cb = result -> onRead(result.getText());
+        BarcodeCallback cb = result -> onRead(result.getText(),
+                result.getBarcodeFormat() == com.google.zxing.BarcodeFormat.QR_CODE);
         scanner.decodeContinuous(cb);
         return root;
     }
 
-    /** Isi QR yang terbaca: label barang, atau bukti pinjam yang ditunjukkan peminjam. */
-    private void onRead(String text) {
+    /** Isi kode yang terbaca: label barang, label lokasi, bukti pinjam, kartu teman, atau barcode kemasan. */
+    private void onRead(String text, boolean qr) {
         if (busy || text == null) return;
+        if (!qr) {
+            String barcode = id.kurasi.app.util.Barcodes.fromScan(text);
+            if (barcode == null) {
+                warn("Barcode ini tidak berisi angka produk.");
+                return;
+            }
+            busy = true;
+            scanner.pause();
+            showBarcode(barcode);
+            return;
+        }
+        String place = QrUtil.parseLocation(text);
+        if (place != null) {
+            busy = true;
+            scanner.pause();
+            showLocation(place);
+            return;
+        }
+        CardCode.Card shared = CardCode.parse(text);
+        if (shared != null) {
+            busy = true;
+            scanner.pause();
+            showShared(shared);
+            return;
+        }
         List<String> receipt = LoanReceipt.codes(text);
         if (receipt != null) {
             busy = true;
@@ -122,7 +150,8 @@ public class ScanFragment extends ScreenFragment {
         TextView t = new TextView(ctx(), null, 0, R.style.Neo_Mono);
         boolean owned = Models.S_OWNED.equals(it.status);
         String status = active != null ? "DIPINJAM " + active.borrower.toUpperCase(java.util.Locale.ROOT) + " · KEMBALI " + Fmt.date(active.dueAt).toUpperCase(java.util.Locale.ROOT)
-                : owned ? "DIMILIKI · DI RAK" : Models.S_SOLD.equals(it.status) ? "SUDAH TERJUAL" : "MASIH DI WISHLIST";
+                : owned ? (it.location.isEmpty() ? "DIMILIKI · DI RAK"
+                : "DISIMPAN DI " + it.location.toUpperCase(java.util.Locale.ROOT)) : Models.S_SOLD.equals(it.status) ? "SUDAH TERJUAL" : "MASIH DI WISHLIST";
         t.setText(it.code + " · " + Rarity.of(it.score).label + "\n" + status);
         body.addView(t);
         keepBusy = false;
@@ -141,6 +170,145 @@ public class ScanFragment extends ScreenFragment {
                 startActivity(new Intent(ctx(), CardActivity.class).putExtra("id", it.id)));
         s.onDismiss(() -> {
             if (keepBusy) return;
+            busy = false;
+            if (isAdded() && isResumed()) scanner.resume();
+        });
+        s.show();
+    }
+
+    /** Label QR lokasi simpan: tampilkan barang yang tercatat di sana. */
+    private void showLocation(String place) {
+        NeoSheet s = new NeoSheet(ctx(), place);
+        List<Item> here = new ArrayList<>();
+        for (Item it : repo.items(0, Models.S_OWNED, null)) if (it.location.equalsIgnoreCase(place)) here.add(it);
+        TextView t = new TextView(ctx(), null, 0, R.style.Neo_Label);
+        t.setText(here.isEmpty() ? "BELUM ADA BARANG YANG TERCATAT DI SINI" : here.size() + " BARANG DI SINI");
+        s.body().addView(t);
+        for (int i = 0; i < Math.min(12, here.size()); i++) {
+            Item it = here.get(i);
+            TextView row = new TextView(ctx(), null, 0, R.style.Neo_Body);
+            row.setText(it.code + " · " + it.name + (it.loaned ? " (dipinjam)" : ""));
+            row.setBackground(Neo.flat(ctx(), Neo.PAPER, 12));
+            row.setPadding(Neo.dp(ctx(), 12), Neo.dp(ctx(), 9), Neo.dp(ctx(), 12), Neo.dp(ctx(), 9));
+            row.setOnClickListener(v -> {
+                s.dismiss();
+                startActivity(new Intent(ctx(), CardActivity.class).putExtra("id", it.id));
+            });
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            rl.topMargin = Neo.dp(ctx(), 8);
+            s.body().addView(row, rl);
+        }
+        if (here.size() > 12) {
+            TextView more = new TextView(ctx(), null, 0, R.style.Neo_Label);
+            more.setText(("+" + (here.size() - 12) + " barang lain").toUpperCase(java.util.Locale.ROOT));
+            s.body().addView(more);
+        }
+        s.addButton("Buka Lokasi simpan", 0, () -> startActivity(new Intent(ctx(), LocationsActivity.class)));
+        s.addButton("Tutup", 1, null);
+        s.onDismiss(() -> {
+            busy = false;
+            if (isAdded() && isResumed()) scanner.resume();
+        });
+        s.show();
+    }
+
+    /** Barcode kemasan: cek apakah barangnya sudah punya sebelum membeli lagi. */
+    private void showBarcode(String barcode) {
+        List<Item> found = repo.itemsByBarcode(barcode);
+        NeoSheet s = new NeoSheet(ctx(), found.isEmpty() ? "Belum punya" : "Sudah ada");
+        TextView t = new TextView(ctx(), null, 0, R.style.Neo_Mono);
+        StringBuilder b = new StringBuilder("BARCODE " + barcode);
+        if (found.isEmpty()) {
+            b.append("\nBARANG INI BELUM TERCATAT DI KOLEKSI ATAU WISHLIST");
+        }
+        for (Item it : found) {
+            String where = Models.S_OWNED.equals(it.status) ? (it.location.isEmpty() ? "DIMILIKI"
+                    : "DI " + it.location.toUpperCase(java.util.Locale.ROOT))
+                    : Models.S_WISHLIST.equals(it.status) ? "DI WISHLIST" : "SUDAH DILEPAS";
+            b.append("\n").append(it.code).append(" · ").append(it.name.toUpperCase(java.util.Locale.ROOT))
+                    .append(" · ").append(where);
+        }
+        t.setText(b.toString());
+        s.body().addView(t);
+        if (!found.isEmpty()) {
+            Item first = found.get(0);
+            s.addButton("Buka " + first.name, 0, () ->
+                    startActivity(new Intent(ctx(), CardActivity.class).putExtra("id", first.id)));
+        }
+        if (!repo.collections().isEmpty()) {
+            s.addButton(found.isEmpty() ? "Tambah ke binder" : "Tetap tambah ke binder", found.isEmpty() ? 0 : 1, () ->
+                    startActivity(new Intent(ctx(), ItemFormActivity.class).putExtra("barcode", barcode)));
+            s.addButton("Tambah ke wishlist", 1, () -> startActivity(new Intent(ctx(), ItemFormActivity.class)
+                    .putExtra("barcode", barcode).putExtra("wishlist", true)));
+        }
+        s.addButton("Tutup", 1, null);
+        s.onDismiss(() -> {
+            busy = false;
+            if (isAdded() && isResumed()) scanner.resume();
+        });
+        s.show();
+    }
+
+    /** Kartu yang dikirim teman lewat QR: tampilkan isinya, lalu boleh disimpan ke wishlist. */
+    private void showShared(CardCode.Card c) {
+        NeoSheet s = new NeoSheet(ctx(), c.name);
+        StringBuilder b = new StringBuilder();
+        if (!c.collection.isEmpty()) b.append(c.collection.toUpperCase(java.util.Locale.ROOT));
+        if (!c.condition.isEmpty()) b.append(b.length() > 0 ? " · " : "").append(c.condition);
+        if (c.value > 0) b.append(b.length() > 0 ? " · " : "").append(Fmt.rpJt(c.value).toUpperCase(java.util.Locale.ROOT));
+        for (String[] d : c.details) b.append('\n').append(d[0]).append(": ").append(d[1]);
+        if (!c.from.isEmpty()) b.append("\n\nKartu dari ").append(c.from);
+        TextView t = new TextView(ctx(), null, 0, R.style.Neo_Body);
+        t.setText(b.toString());
+        t.setTextSize(14);
+        s.body().addView(t);
+
+        List<Models.Collection> cols = repo.collections();
+        long[] chosen = {cols.isEmpty() ? 0 : cols.get(0).id};
+        for (Models.Collection col : cols) if (col.name.equalsIgnoreCase(c.collection)) chosen[0] = col.id;
+        if (cols.size() > 1) {
+            s.body().addView(Ui.label(ctx(), "Simpan ke koleksi"));
+            id.kurasi.app.ui.view.FlowLayout chips = new id.kurasi.app.ui.view.FlowLayout(ctx());
+            List<TextView> all = new ArrayList<>();
+            for (Models.Collection col : cols) {
+                TextView chip = Ui.chip(ctx(), col.name, col.id == chosen[0], null);
+                chip.setOnClickListener(v -> {
+                    chosen[0] = col.id;
+                    for (TextView x : all) x.setSelected(x == chip);
+                });
+                all.add(chip);
+                chips.addView(chip);
+            }
+            s.body().addView(chips);
+        }
+        keepBusy = false;
+        // QR yang sama bisa terpindai dua kali; barang yang sudah tercatat cukup dibuka
+        Item existing = null;
+        for (Item it : repo.items(0, null, c.name)) if (it.name.equalsIgnoreCase(c.name)) existing = it;
+        if (existing != null) {
+            long openId = existing.id;
+            TextView same = new TextView(ctx(), null, 0, R.style.Neo_Label);
+            same.setText(("Barang bernama sama sudah ada di " + (Models.S_WISHLIST.equals(existing.status)
+                    ? "wishlist" : "koleksi") + "mu").toUpperCase(java.util.Locale.ROOT));
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            sl.topMargin = Neo.dp(ctx(), 10);
+            s.body().addView(same, sl);
+            s.addButton("Buka kartu yang sudah ada", 0, () ->
+                    startActivity(new Intent(ctx(), CardActivity.class).putExtra("id", openId)));
+        }
+        if (!cols.isEmpty()) {
+            s.addButton(existing != null ? "Tetap simpan ke wishlist" : "Simpan ke wishlist", existing != null ? 1 : 0, () -> {
+                long id = repo.saveItem(SharedCard.toWishlist(c, repo.collection(chosen[0]),
+                        System.currentTimeMillis()));
+                KurasiWidget.refresh(ctx());
+                toast(c.name + " masuk wishlist");
+                startActivity(new Intent(ctx(), CardActivity.class).putExtra("id", id));
+            });
+        }
+        s.addButton("Tutup", 1, null);
+        s.onDismiss(() -> {
             busy = false;
             if (isAdded() && isResumed()) scanner.resume();
         });

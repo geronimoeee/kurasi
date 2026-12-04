@@ -76,6 +76,7 @@ public final class Repo {
         col.template = c.getString(c.getColumnIndexOrThrow("template"));
         col.prefix = c.getString(c.getColumnIndexOrThrow("prefix"));
         col.position = c.getInt(c.getColumnIndexOrThrow("position"));
+        col.frame = c.getString(c.getColumnIndexOrThrow("frame"));
         return col;
     }
 
@@ -107,6 +108,7 @@ public final class Repo {
             v.put("color", col.color);
             v.put("template", col.template);
             v.put("prefix", col.prefix == null || col.prefix.isEmpty() ? "ITM" : col.prefix);
+            v.put("frame", col.frame == null ? "" : col.frame);
             if (col.id == 0) {
                 v.put("position", countRows("collections"));
                 col.id = d.insertOrThrow("collections", null, v);
@@ -182,7 +184,7 @@ public final class Repo {
 
     // =========================================================== ITEM
 
-    private static final String ITEM_SELECT = "SELECT i.*, c.name AS cname, c.color AS ccolor, "
+    private static final String ITEM_SELECT = "SELECT i.*, c.name AS cname, c.color AS ccolor, c.frame AS cframe, "
             + "(SELECT COUNT(*) FROM loans l WHERE l.item_id=i._id AND l.returned_at=0) AS loaned "
             + "FROM items i JOIN collections c ON c._id=i.collection_id";
 
@@ -224,7 +226,7 @@ public final class Repo {
         }
         if (query != null && !query.trim().isEmpty()) {
             // cari di nama, kode, catatan, dan detail buatan pengguna (kecuali tanggal, yang tersimpan sebagai angka)
-            sql.append(" AND (i.name LIKE ? OR i.code LIKE ? OR i.note LIKE ? OR EXISTS ("
+            sql.append(" AND (i.name LIKE ? OR i.code LIKE ? OR i.note LIKE ? OR i.location LIKE ? OR EXISTS ("
                     + "SELECT 1 FROM item_values v JOIN field_defs f ON f._id=v.field_id "
                     + "WHERE v.item_id=i._id AND f.type<>'DATE' AND v.value LIKE ?))");
             String q = "%" + query.trim() + "%";
@@ -232,11 +234,29 @@ public final class Repo {
             args.add(q);
             args.add(q);
             args.add(q);
+            args.add(q);
         }
         sql.append(" ORDER BY ").append(orderBy(sort));
+        return readItems(sql.toString(), args.toArray(new String[0]));
+    }
+
+    /** Barang dimiliki yang garansinya berakhir setelah [from] dan paling lambat [to]. */
+    public List<Item> warrantyEndingBetween(long from, long to) {
+        return readItems(ITEM_SELECT + " WHERE i.status='OWNED' AND i.warranty_until>? AND i.warranty_until<=?"
+                + " ORDER BY " + orderBy(SORT_NEWEST), new String[]{"" + from, "" + to});
+    }
+
+    /** Barang wishlist yang harganya sudah sama dengan atau di bawah target. */
+    public List<Item> wishlistAtTarget() {
+        return readItems(ITEM_SELECT + " WHERE i.status='WISHLIST' AND i.target_price>0 AND i.price>0"
+                + " AND i.price<=i.target_price ORDER BY " + orderBy(SORT_NEWEST), null);
+    }
+
+    private List<Item> readItems(String sql, String[] args) {
         List<Item> out = new ArrayList<>();
-        try (Cursor c = r().rawQuery(sql.toString(), args.toArray(new String[0]))) {
-            while (c.moveToNext()) out.add(readItem(c));
+        try (Cursor c = r().rawQuery(sql, args)) {
+            ItemColumns k = new ItemColumns(c);
+            while (c.moveToNext()) out.add(readItem(c, k));
         }
         return out;
     }
@@ -244,7 +264,7 @@ public final class Repo {
     public Item item(long id) {
         try (Cursor c = r().rawQuery(ITEM_SELECT + " WHERE i._id=?", new String[]{"" + id})) {
             if (!c.moveToFirst()) return null;
-            Item it = readItem(c);
+            Item it = readItem(c, new ItemColumns(c));
             try (Cursor v = r().rawQuery("SELECT field_id, value FROM item_values WHERE item_id=?",
                     new String[]{"" + id})) {
                 while (v.moveToNext()) it.values.put(v.getLong(0), v.getString(1));
@@ -264,33 +284,90 @@ public final class Repo {
         }
     }
 
-    private Item readItem(Cursor c) {
+    /** Posisi kolom item, dicari sekali per kueri, bukan sekali per baris. */
+    private static final class ItemColumns {
+        final int id, collectionId, code, name, photo, price, value, condition, acquiredAt, status, targetPrice,
+                note, score, setId, store, receiptPhoto, warrantyUntil, createdAt, soldPrice, tierOverride, soldAt,
+                favorite, signature, location, storyAudio, tradeWith, tradeFrom, barcode, tradeable, saved, progressEvery,
+                collectionName, collectionColor,
+                collectionFrame, loaned;
+
+        ItemColumns(Cursor c) {
+            id = c.getColumnIndexOrThrow("_id");
+            collectionId = c.getColumnIndexOrThrow("collection_id");
+            code = c.getColumnIndexOrThrow("code");
+            name = c.getColumnIndexOrThrow("name");
+            photo = c.getColumnIndexOrThrow("photo");
+            price = c.getColumnIndexOrThrow("price");
+            value = c.getColumnIndexOrThrow("value");
+            condition = c.getColumnIndexOrThrow("condition");
+            acquiredAt = c.getColumnIndexOrThrow("acquired_at");
+            status = c.getColumnIndexOrThrow("status");
+            targetPrice = c.getColumnIndexOrThrow("target_price");
+            note = c.getColumnIndexOrThrow("note");
+            score = c.getColumnIndexOrThrow("score");
+            setId = c.getColumnIndexOrThrow("set_id");
+            store = c.getColumnIndexOrThrow("store");
+            receiptPhoto = c.getColumnIndexOrThrow("receipt_photo");
+            warrantyUntil = c.getColumnIndexOrThrow("warranty_until");
+            createdAt = c.getColumnIndexOrThrow("created_at");
+            soldPrice = c.getColumnIndexOrThrow("sold_price");
+            tierOverride = c.getColumnIndexOrThrow("tier_override");
+            soldAt = c.getColumnIndexOrThrow("sold_at");
+            favorite = c.getColumnIndexOrThrow("favorite");
+            signature = c.getColumnIndexOrThrow("signature");
+            location = c.getColumnIndexOrThrow("location");
+            storyAudio = c.getColumnIndexOrThrow("story_audio");
+            tradeWith = c.getColumnIndexOrThrow("trade_with");
+            tradeFrom = c.getColumnIndexOrThrow("trade_from");
+            barcode = c.getColumnIndexOrThrow("barcode");
+            tradeable = c.getColumnIndexOrThrow("tradeable");
+            saved = c.getColumnIndexOrThrow("saved");
+            progressEvery = c.getColumnIndexOrThrow("progress_every");
+            collectionFrame = c.getColumnIndexOrThrow("cframe");
+            collectionName = c.getColumnIndexOrThrow("cname");
+            collectionColor = c.getColumnIndexOrThrow("ccolor");
+            loaned = c.getColumnIndexOrThrow("loaned");
+        }
+    }
+
+    private Item readItem(Cursor c, ItemColumns k) {
         Item it = new Item();
-        it.id = c.getLong(c.getColumnIndexOrThrow("_id"));
-        it.collectionId = c.getLong(c.getColumnIndexOrThrow("collection_id"));
-        it.code = c.getString(c.getColumnIndexOrThrow("code"));
-        it.name = c.getString(c.getColumnIndexOrThrow("name"));
-        it.photo = c.getString(c.getColumnIndexOrThrow("photo"));
-        it.price = c.getLong(c.getColumnIndexOrThrow("price"));
-        it.value = c.getLong(c.getColumnIndexOrThrow("value"));
-        it.condition = c.getString(c.getColumnIndexOrThrow("condition"));
-        it.acquiredAt = c.getLong(c.getColumnIndexOrThrow("acquired_at"));
-        it.status = c.getString(c.getColumnIndexOrThrow("status"));
-        it.targetPrice = c.getLong(c.getColumnIndexOrThrow("target_price"));
-        it.note = c.getString(c.getColumnIndexOrThrow("note"));
-        it.score = c.getInt(c.getColumnIndexOrThrow("score"));
-        it.setId = c.getLong(c.getColumnIndexOrThrow("set_id"));
-        it.store = c.getString(c.getColumnIndexOrThrow("store"));
-        it.receiptPhoto = c.getString(c.getColumnIndexOrThrow("receipt_photo"));
-        it.warrantyUntil = c.getLong(c.getColumnIndexOrThrow("warranty_until"));
-        it.createdAt = c.getLong(c.getColumnIndexOrThrow("created_at"));
-        it.soldPrice = c.getLong(c.getColumnIndexOrThrow("sold_price"));
-        it.tierOverride = c.getInt(c.getColumnIndexOrThrow("tier_override"));
-        it.soldAt = c.getLong(c.getColumnIndexOrThrow("sold_at"));
-        it.favorite = c.getInt(c.getColumnIndexOrThrow("favorite")) != 0;
-        it.collectionName = c.getString(c.getColumnIndexOrThrow("cname"));
-        it.collectionColor = id.kurasi.app.util.Neo.soften(c.getInt(c.getColumnIndexOrThrow("ccolor")));
-        it.loaned = c.getInt(c.getColumnIndexOrThrow("loaned")) > 0;
+        it.id = c.getLong(k.id);
+        it.collectionId = c.getLong(k.collectionId);
+        it.code = c.getString(k.code);
+        it.name = c.getString(k.name);
+        it.photo = c.getString(k.photo);
+        it.price = c.getLong(k.price);
+        it.value = c.getLong(k.value);
+        it.condition = c.getString(k.condition);
+        it.acquiredAt = c.getLong(k.acquiredAt);
+        it.status = c.getString(k.status);
+        it.targetPrice = c.getLong(k.targetPrice);
+        it.note = c.getString(k.note);
+        it.score = c.getInt(k.score);
+        it.setId = c.getLong(k.setId);
+        it.store = c.getString(k.store);
+        it.receiptPhoto = c.getString(k.receiptPhoto);
+        it.warrantyUntil = c.getLong(k.warrantyUntil);
+        it.createdAt = c.getLong(k.createdAt);
+        it.soldPrice = c.getLong(k.soldPrice);
+        it.tierOverride = c.getInt(k.tierOverride);
+        it.soldAt = c.getLong(k.soldAt);
+        it.favorite = c.getInt(k.favorite) != 0;
+        it.signature = c.getString(k.signature);
+        it.location = c.getString(k.location);
+        it.storyAudio = c.getString(k.storyAudio);
+        it.tradeWith = c.getString(k.tradeWith);
+        it.tradeFrom = c.getString(k.tradeFrom);
+        it.barcode = c.getString(k.barcode);
+        it.tradeable = c.getInt(k.tradeable) != 0;
+        it.saved = c.getLong(k.saved);
+        it.progressEvery = c.getInt(k.progressEvery);
+        it.collectionFrame = c.getString(k.collectionFrame);
+        it.collectionName = c.getString(k.collectionName);
+        it.collectionColor = id.kurasi.app.util.Neo.soften(c.getInt(k.collectionColor));
+        it.loaned = c.getInt(k.loaned) > 0;
         return it;
     }
 
@@ -305,6 +382,16 @@ public final class Repo {
             it.score = Rarity.withOverride(Rarity.score(it.value, it.condition, it.acquiredAt), it.tierOverride);
             // harga jual hanya disimpan untuk item yang berstatus Terjual
             if (!Models.S_SOLD.equals(it.status)) it.soldPrice = 0;
+            // catatan tukar juga hanya untuk barang yang sudah dilepas; barang hasil tukar tidak punya harga jual
+            if (!Models.S_SOLD.equals(it.status) || it.tradeWith == null) it.tradeWith = "";
+            it.tradeWith = it.tradeWith.trim();
+            it.tradeFrom = it.tradeWith.isEmpty() || it.tradeFrom == null ? "" : it.tradeFrom.trim();
+            if (!it.tradeWith.isEmpty()) it.soldPrice = 0;
+            // siap tukar hanya untuk barang di tangan, tabungan hanya untuk barang incaran
+            if (!Models.S_OWNED.equals(it.status)) it.tradeable = false;
+            if (!Models.S_WISHLIST.equals(it.status)) it.saved = 0;
+            it.saved = Math.max(0, it.saved);
+            it.barcode = id.kurasi.app.util.Barcodes.normalize(it.barcode);
             it.soldAt = SoldDate.resolve(it.status, it.id == 0 ? null : statusOf(d, it.id), it.soldAt,
                     System.currentTimeMillis());
 
@@ -328,6 +415,15 @@ public final class Repo {
             v.put("tier_override", it.tierOverride);
             v.put("sold_at", it.soldAt);
             v.put("favorite", it.favorite ? 1 : 0);
+            v.put("signature", it.signature == null ? "" : it.signature);
+            v.put("location", it.location == null ? "" : it.location.trim());
+            v.put("story_audio", it.storyAudio == null ? "" : it.storyAudio);
+            v.put("trade_with", it.tradeWith);
+            v.put("trade_from", it.tradeFrom);
+            v.put("barcode", it.barcode);
+            v.put("tradeable", it.tradeable ? 1 : 0);
+            v.put("saved", it.saved);
+            v.put("progress_every", Math.max(0, it.progressEvery));
 
             if (it.id == 0) {
                 it.code = CodeBook.next(d, prefixOfCollection(it.collectionId));
@@ -463,6 +559,365 @@ public final class Repo {
             if (it.name.trim().equalsIgnoreCase(name.trim())) return it;
         }
         return null;
+    }
+
+    /** Ganti gambar tanda tangan item; kosong berarti dihapus. */
+    public void setSignature(long itemId, String path) {
+        ContentValues v = new ContentValues();
+        v.put("signature", path == null ? "" : path);
+        w().update("items", v, "_id=?", new String[]{"" + itemId});
+    }
+
+    public void setStory(long itemId, String path) {
+        ContentValues v = new ContentValues();
+        v.put("story_audio", path == null ? "" : path);
+        w().update("items", v, "_id=?", new String[]{"" + itemId});
+    }
+
+    // =========================================================== LOKASI SIMPAN
+
+    /** Lokasi simpan yang pernah dipakai barang yang masih dimiliki: {lokasi, jumlah}, terbanyak dulu. */
+    public List<String[]> locations() {
+        List<String[]> out = new ArrayList<>();
+        try (Cursor c = r().rawQuery("SELECT location, COUNT(*) FROM items WHERE status='OWNED' AND location<>'' "
+                + "GROUP BY location COLLATE NOCASE ORDER BY COUNT(*) DESC, location COLLATE NOCASE", null)) {
+            while (c.moveToNext()) out.add(new String[]{c.getString(0), String.valueOf(c.getInt(1))});
+        }
+        return out;
+    }
+
+    /** Barang dimiliki di lokasi [location] (huruf besar kecil diabaikan), urut nama. */
+    public List<Item> itemsAt(String location) {
+        return readItems(ITEM_SELECT + " WHERE i.status='OWNED' AND i.location=? COLLATE NOCASE"
+                + " ORDER BY i.name COLLATE NOCASE", new String[]{location});
+    }
+
+    /** Ganti nama lokasi untuk semua barang di sana, misalnya saat rak dipindah. Mengembalikan jumlah barang. */
+    public int renameLocation(String from, String to) {
+        ContentValues v = new ContentValues();
+        v.put("location", to == null ? "" : to.trim());
+        return w().update("items", v, "location=? COLLATE NOCASE", new String[]{from});
+    }
+
+    // =========================================================== PERAWATAN
+
+    private static final String CARE_SELECT = "SELECT t.*, i.name AS iname, i.code AS icode, i.photo AS iphoto "
+            + "FROM care_tasks t JOIN items i ON i._id=t.item_id";
+
+    public List<Models.Care> careOf(long itemId) {
+        return readCare(CARE_SELECT + " WHERE t.item_id=? ORDER BY t._id", new String[]{"" + itemId});
+    }
+
+    /** Jadwal perawatan semua barang yang masih dimiliki. */
+    public List<Models.Care> allCare() {
+        return readCare(CARE_SELECT + " WHERE i.status='OWNED' ORDER BY t._id", null);
+    }
+
+    private List<Models.Care> readCare(String sql, String[] args) {
+        List<Models.Care> out = new ArrayList<>();
+        try (Cursor c = r().rawQuery(sql, args)) {
+            while (c.moveToNext()) {
+                Models.Care t = new Models.Care();
+                t.id = c.getLong(c.getColumnIndexOrThrow("_id"));
+                t.itemId = c.getLong(c.getColumnIndexOrThrow("item_id"));
+                t.name = c.getString(c.getColumnIndexOrThrow("name"));
+                t.everyDays = c.getInt(c.getColumnIndexOrThrow("every_days"));
+                t.lastDone = c.getLong(c.getColumnIndexOrThrow("last_done"));
+                t.timesDone = c.getInt(c.getColumnIndexOrThrow("times_done"));
+                t.createdAt = c.getLong(c.getColumnIndexOrThrow("created_at"));
+                t.itemName = c.getString(c.getColumnIndexOrThrow("iname"));
+                t.itemCode = c.getString(c.getColumnIndexOrThrow("icode"));
+                t.itemPhoto = c.getString(c.getColumnIndexOrThrow("iphoto"));
+                out.add(t);
+            }
+        }
+        return out;
+    }
+
+    public long addCare(long itemId, String name, int everyDays, long now) {
+        ContentValues v = new ContentValues();
+        v.put("item_id", itemId);
+        v.put("name", name.trim());
+        v.put("every_days", Math.max(1, everyDays));
+        v.put("created_at", now);
+        return w().insertOrThrow("care_tasks", null, v);
+    }
+
+    public void updateCare(long id, String name, int everyDays) {
+        ContentValues v = new ContentValues();
+        v.put("name", name.trim());
+        v.put("every_days", Math.max(1, everyDays));
+        w().update("care_tasks", v, "_id=?", new String[]{"" + id});
+    }
+
+    /** Catat perawatan pada [at] beserta catatannya. Mengembalikan id riwayatnya. */
+    public long markCared(long id, long at, String note) {
+        SQLiteDatabase d = w();
+        d.beginTransaction();
+        try {
+            d.execSQL("UPDATE care_tasks SET last_done=?, times_done=times_done+1 WHERE _id=?",
+                    new Object[]{at, id});
+            long logId = 0;
+            try (Cursor c = d.rawQuery("SELECT item_id FROM care_tasks WHERE _id=?", new String[]{"" + id})) {
+                if (c.moveToFirst()) {
+                    ContentValues v = new ContentValues();
+                    v.put("care_id", id);
+                    v.put("item_id", c.getLong(0));
+                    v.put("done_at", at);
+                    v.put("note", note == null ? "" : note.trim());
+                    logId = d.insertOrThrow("care_log", null, v);
+                }
+            }
+            d.setTransactionSuccessful();
+            return logId;
+        } finally {
+            d.endTransaction();
+        }
+    }
+
+    /** Batalkan satu catatan perawatan: kembalikan tanggal terakhirnya ke [previous] dan buang riwayatnya. */
+    public void unmarkCared(long id, long previous, long logId) {
+        SQLiteDatabase d = w();
+        d.beginTransaction();
+        try {
+            d.execSQL("UPDATE care_tasks SET last_done=?, times_done=MAX(0, times_done-1) WHERE _id=?",
+                    new Object[]{previous, id});
+            d.delete("care_log", "_id=?", new String[]{"" + logId});
+            d.setTransactionSuccessful();
+        } finally {
+            d.endTransaction();
+        }
+    }
+
+    /** Riwayat satu jadwal perawatan, terbaru dulu. */
+    public List<Models.CareLog> careLog(long careId) {
+        List<Models.CareLog> out = new ArrayList<>();
+        try (Cursor c = r().rawQuery("SELECT _id, care_id, item_id, done_at, note FROM care_log WHERE care_id=? "
+                + "ORDER BY done_at DESC, _id DESC", new String[]{"" + careId})) {
+            while (c.moveToNext()) {
+                Models.CareLog l = new Models.CareLog();
+                l.id = c.getLong(0);
+                l.careId = c.getLong(1);
+                l.itemId = c.getLong(2);
+                l.doneAt = c.getLong(3);
+                l.note = c.getString(4);
+                out.add(l);
+            }
+        }
+        return out;
+    }
+
+    /** Hapus satu riwayat perawatan; tanggal terakhir jadwalnya ikut menyesuaikan riwayat yang tersisa. */
+    public void deleteCareLog(long logId) {
+        SQLiteDatabase d = w();
+        d.beginTransaction();
+        try {
+            long careId = 0;
+            try (Cursor c = d.rawQuery("SELECT care_id FROM care_log WHERE _id=?", new String[]{"" + logId})) {
+                if (c.moveToFirst()) careId = c.getLong(0);
+            }
+            d.delete("care_log", "_id=?", new String[]{"" + logId});
+            if (careId > 0) {
+                d.execSQL("UPDATE care_tasks SET times_done=MAX(0, times_done-1), "
+                        + "last_done=COALESCE((SELECT MAX(done_at) FROM care_log WHERE care_id=?), 0) WHERE _id=?",
+                        new Object[]{careId, careId});
+            }
+            d.setTransactionSuccessful();
+        } finally {
+            d.endTransaction();
+        }
+    }
+
+    /** Ganti tanggal perawatan terakhir, misalnya karena lupa mencatatnya. Jumlah perawatan tidak berubah. */
+    public void setCareLast(long id, long at) {
+        ContentValues v = new ContentValues();
+        v.put("last_done", at);
+        w().update("care_tasks", v, "_id=?", new String[]{"" + id});
+    }
+
+    public void deleteCare(long id) {
+        w().delete("care_tasks", "_id=?", new String[]{"" + id});
+    }
+
+    // =========================================================== FOTO PERKEMBANGAN
+
+    /** Urut dari yang terlama. */
+    public List<Models.Progress> progressOf(long itemId) {
+        List<Models.Progress> out = new ArrayList<>();
+        try (Cursor c = r().rawQuery("SELECT * FROM progress_photos WHERE item_id=? ORDER BY taken_at, _id",
+                new String[]{"" + itemId})) {
+            while (c.moveToNext()) {
+                Models.Progress p = new Models.Progress();
+                p.id = c.getLong(c.getColumnIndexOrThrow("_id"));
+                p.itemId = itemId;
+                p.path = c.getString(c.getColumnIndexOrThrow("path"));
+                p.takenAt = c.getLong(c.getColumnIndexOrThrow("taken_at"));
+                p.note = c.getString(c.getColumnIndexOrThrow("note"));
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
+    public long addProgress(long itemId, String path, long takenAt, String note) {
+        ContentValues v = new ContentValues();
+        v.put("item_id", itemId);
+        v.put("path", path);
+        v.put("taken_at", takenAt);
+        v.put("note", note == null ? "" : note.trim());
+        return w().insertOrThrow("progress_photos", null, v);
+    }
+
+    public void updateProgress(long id, long takenAt, String note) {
+        ContentValues v = new ContentValues();
+        v.put("taken_at", takenAt);
+        v.put("note", note == null ? "" : note.trim());
+        w().update("progress_photos", v, "_id=?", new String[]{"" + id});
+    }
+
+    public void deleteProgress(long id) {
+        w().delete("progress_photos", "_id=?", new String[]{"" + id});
+    }
+
+    public int progressCount(long itemId) {
+        try (Cursor c = r().rawQuery("SELECT COUNT(*) FROM progress_photos WHERE item_id=?", new String[]{"" + itemId})) {
+            return c.moveToFirst() ? c.getInt(0) : 0;
+        }
+    }
+
+    /** Foto perkembangan terakhir tiap barang dimiliki yang pengingat fotonya aktif: {id barang, waktu foto}. */
+    public List<long[]> progressReminders() {
+        List<long[]> out = new ArrayList<>();
+        try (Cursor c = r().rawQuery("SELECT i._id, MAX(p.taken_at) FROM items i JOIN progress_photos p "
+                + "ON p.item_id=i._id WHERE i.status='OWNED' AND i.progress_every>0 GROUP BY i._id", null)) {
+            while (c.moveToNext()) out.add(new long[]{c.getLong(0), c.getLong(1)});
+        }
+        return out;
+    }
+
+    public void setProgressEvery(long itemId, int days) {
+        ContentValues v = new ContentValues();
+        v.put("progress_every", Math.max(0, days));
+        w().update("items", v, "_id=?", new String[]{"" + itemId});
+    }
+
+    // =========================================================== PEMAKAIAN
+
+    /** Catat barang dipakai pada [at]. Mengembalikan id catatannya. */
+    public long markUsed(long itemId, long at) {
+        ContentValues v = new ContentValues();
+        v.put("item_id", itemId);
+        v.put("used_at", at);
+        return w().insertOrThrow("usage_log", null, v);
+    }
+
+    public void deleteUsage(long usageId) {
+        w().delete("usage_log", "_id=?", new String[]{"" + usageId});
+    }
+
+    /** Waktu pemakaian satu barang, terbaru dulu. */
+    public List<long[]> usageOf(long itemId) {
+        List<long[]> out = new ArrayList<>();
+        try (Cursor c = r().rawQuery("SELECT _id, used_at FROM usage_log WHERE item_id=? ORDER BY used_at DESC, _id DESC",
+                new String[]{"" + itemId})) {
+            while (c.moveToNext()) out.add(new long[]{c.getLong(0), c.getLong(1)});
+        }
+        return out;
+    }
+
+    /** Ringkasan pemakaian barang yang masih dimiliki: id barang -> {jumlah, terakhir dipakai}. */
+    public Map<Long, long[]> usageSummary() {
+        Map<Long, long[]> out = new java.util.HashMap<>();
+        try (Cursor c = r().rawQuery("SELECT u.item_id, COUNT(*), MAX(u.used_at) FROM usage_log u "
+                + "JOIN items i ON i._id=u.item_id WHERE i.status='OWNED' GROUP BY u.item_id", null)) {
+            while (c.moveToNext()) out.put(c.getLong(0), new long[]{c.getLong(1), c.getLong(2)});
+        }
+        return out;
+    }
+
+    // =========================================================== KERUSAKAN
+
+    public List<Models.Damage> damageOf(long itemId) {
+        List<Models.Damage> out = new ArrayList<>();
+        try (Cursor c = r().rawQuery("SELECT _id, at, note, photo, condition FROM damage_notes WHERE item_id=? "
+                + "ORDER BY at DESC, _id DESC", new String[]{"" + itemId})) {
+            while (c.moveToNext()) {
+                Models.Damage m = new Models.Damage();
+                m.id = c.getLong(0);
+                m.itemId = itemId;
+                m.at = c.getLong(1);
+                m.note = c.getString(2);
+                m.photo = c.getString(3);
+                m.condition = c.getString(4);
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Simpan catatan kerusakan. Kalau [condition] diisi, kondisi barang ikut diturunkan (tidak pernah dinaikkan)
+     * dan skornya dihitung ulang.
+     */
+    public long addDamage(long itemId, long at, String note, String photo, String condition) {
+        Item it = item(itemId);
+        if (it == null) return 0;
+        String applied = "";
+        if (condition != null && id.kurasi.app.util.Damages.worse(condition, it.condition)) {
+            it.condition = condition;
+            applied = condition;
+            saveItem(it);
+        }
+        ContentValues v = new ContentValues();
+        v.put("item_id", itemId);
+        v.put("at", at);
+        v.put("note", note == null ? "" : note.trim());
+        v.put("photo", photo == null ? "" : photo);
+        v.put("condition", applied);
+        return w().insertOrThrow("damage_notes", null, v);
+    }
+
+    /** Hapus catatan kerusakan. Kondisi barang tidak dikembalikan, karena bisa saja sudah diubah lagi. */
+    public void deleteDamage(long id) {
+        w().delete("damage_notes", "_id=?", new String[]{"" + id});
+    }
+
+    public int damageCount(long itemId) {
+        try (Cursor c = r().rawQuery("SELECT COUNT(*) FROM damage_notes WHERE item_id=?", new String[]{"" + itemId})) {
+            return c.moveToFirst() ? c.getInt(0) : 0;
+        }
+    }
+
+    // =========================================================== BARCODE, TUKAR, TABUNGAN
+
+    /** Barang dengan barcode yang sama (sudah dinormalkan), dimiliki dulu, lalu wishlist, lalu terjual. */
+    public List<Item> itemsByBarcode(String barcode) {
+        List<Item> out = new ArrayList<>();
+        String key = id.kurasi.app.util.Barcodes.normalize(barcode);
+        if (key.isEmpty()) return out;
+        try (Cursor c = r().rawQuery("SELECT _id FROM items WHERE barcode=? ORDER BY CASE status "
+                + "WHEN 'OWNED' THEN 0 WHEN 'WISHLIST' THEN 1 ELSE 2 END, _id", new String[]{key})) {
+            while (c.moveToNext()) {
+                Item it = item(c.getLong(0));
+                if (it != null) out.add(it);
+            }
+        }
+        return out;
+    }
+
+    public void setTradeable(long itemId, boolean tradeable) {
+        ContentValues v = new ContentValues();
+        v.put("tradeable", tradeable ? 1 : 0);
+        w().update("items", v, "_id=? AND status='OWNED'", new String[]{"" + itemId});
+    }
+
+    /** Ubah tabungan barang wishlist sebesar [delta]; tidak pernah di bawah nol. Mengembalikan tabungan baru. */
+    public long addSaving(long itemId, long delta) {
+        w().execSQL("UPDATE items SET saved=MAX(0, saved+?) WHERE _id=? AND status='WISHLIST'",
+                new Object[]{delta, itemId});
+        try (Cursor c = r().rawQuery("SELECT saved FROM items WHERE _id=?", new String[]{"" + itemId})) {
+            return c.moveToFirst() ? c.getLong(0) : 0;
+        }
     }
 
     public void setFavorite(long itemId, boolean favorite) {
@@ -828,6 +1283,40 @@ public final class Repo {
         d.delete("sets", "_id=?", new String[]{"" + id});
     }
 
+    // =========================================================== KOLEKSI PINTAR
+
+    public List<Models.Smart> smartFilters() {
+        List<Models.Smart> out = new ArrayList<>();
+        try (Cursor c = r().rawQuery("SELECT _id, name, spec FROM smart_filters ORDER BY position, _id", null)) {
+            while (c.moveToNext()) {
+                Models.Smart s = new Models.Smart();
+                s.id = c.getLong(0);
+                s.name = c.getString(1);
+                s.spec = c.getString(2);
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    public long addSmartFilter(String name, String spec) {
+        ContentValues v = new ContentValues();
+        v.put("name", name);
+        v.put("spec", spec);
+        v.put("position", countRows("smart_filters"));
+        return w().insertOrThrow("smart_filters", null, v);
+    }
+
+    public void renameSmartFilter(long id, String name) {
+        ContentValues v = new ContentValues();
+        v.put("name", name);
+        w().update("smart_filters", v, "_id=?", new String[]{"" + id});
+    }
+
+    public void deleteSmartFilter(long id) {
+        w().delete("smart_filters", "_id=?", new String[]{"" + id});
+    }
+
     // =========================================================== STATISTIK
 
     public long totalSpend() {
@@ -954,7 +1443,8 @@ public final class Repo {
     // =========================================================== CADANGAN
 
     private static final String[] TABLES = {"collections", "field_defs", "sets", "items",
-            "item_values", "value_history", "loans", "item_photos", "trash"};
+            "item_values", "value_history", "loans", "item_photos", "trash", "smart_filters",
+            "care_tasks", "progress_photos", "care_log", "usage_log", "damage_notes"};
 
     /**
      * Path semua foto yang masih dipakai: sampul, nota, foto tambahan, dan foto milik item di tempat sampah.
@@ -962,15 +1452,16 @@ public final class Repo {
      */
     public java.util.Set<String> photoPaths() {
         java.util.Set<String> out = new java.util.LinkedHashSet<>();
-        try (Cursor c = r().rawQuery("SELECT photo, receipt_photo FROM items", null)) {
+        try (Cursor c = r().rawQuery("SELECT photo, receipt_photo, signature, story_audio FROM items", null)) {
             while (c.moveToNext()) {
-                for (int i = 0; i < 2; i++) {
+                for (int i = 0; i < 4; i++) {
                     String p = c.getString(i);
                     if (p != null && !p.isEmpty()) out.add(p);
                 }
             }
         }
-        try (Cursor c = r().rawQuery("SELECT path FROM item_photos", null)) {
+        try (Cursor c = r().rawQuery("SELECT path FROM item_photos UNION ALL SELECT path FROM progress_photos "
+                + "UNION ALL SELECT photo FROM damage_notes WHERE photo<>''", null)) {
             while (c.moveToNext()) out.add(c.getString(0));
         }
         out.addAll(TrashBin.photos(r()));
@@ -1054,10 +1545,16 @@ public final class Repo {
                     if ("items".equals(t)) {
                         v.put("photo", remapPhoto(v.getAsString("photo"), photoMap));
                         v.put("receipt_photo", remapPhoto(v.getAsString("receipt_photo"), photoMap));
-                    } else if ("item_photos".equals(t)) {
+                        if (v.containsKey("signature")) v.put("signature", remapPhoto(v.getAsString("signature"), photoMap));
+                        if (v.containsKey("story_audio")) {
+                            v.put("story_audio", remapPhoto(v.getAsString("story_audio"), photoMap));
+                        }
+                    } else if ("item_photos".equals(t) || "progress_photos".equals(t)) {
                         String path = remapPhoto(v.getAsString("path"), photoMap);
                         if (path.isEmpty()) continue;
                         v.put("path", path);
+                    } else if ("damage_notes".equals(t)) {
+                        v.put("photo", remapPhoto(v.getAsString("photo"), photoMap));
                     } else if ("trash".equals(t)) {
                         v.put("photo", remapPhoto(v.getAsString("photo"), photoMap));
                         v.put("data", TrashBin.remap(v.getAsString("data"), photoMap));

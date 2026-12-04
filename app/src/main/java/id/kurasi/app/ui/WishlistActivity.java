@@ -65,7 +65,9 @@ public class WishlistActivity extends ScrollScreenActivity {
         int hit = 0;
         for (Item it : items) if (it.targetPrice > 0 && it.price <= it.targetPrice) hit++;
         TextView sub = new TextView(this, null, 0, R.style.Neo_Mono);
-        sub.setText(hit + " ITEM SUDAH DI BAWAH TARGET");
+        long saved = 0;
+        for (Item it : items) saved += it.saved;
+        sub.setText(hit + " ITEM SUDAH DI BAWAH TARGET" + (saved > 0 ? " · TABUNGAN " + money(saved) : ""));
         sum.addView(sub);
         Neo.onFill(sum);
         content.addView(sum, wrapTop(18));
@@ -154,6 +156,27 @@ public class WishlistActivity extends ScrollScreenActivity {
             pl.topMargin = dp(6);
             info.addView(track, pl);
         }
+        if (it.saved > 0) {
+            long goal = id.kurasi.app.util.Savings.goal(it);
+            int pct = id.kurasi.app.util.Savings.percent(it.saved, goal);
+            TextView s = new TextView(this, null, 0, R.style.Neo_Label);
+            s.setText("TABUNGAN " + money(it.saved) + (goal > 0 ? " DARI " + money(goal) + " · " + pct + "%" : ""));
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            sl.topMargin = dp(6);
+            info.addView(s, sl);
+            LinearLayout track = new LinearLayout(this);
+            track.setBackground(Neo.flat(this, Neo.BG, 6));
+            track.setPadding(dp(2), dp(2), dp(2), dp(2));
+            android.view.View fill = new android.view.View(this);
+            fill.setBackground(Neo.flat(this, Neo.CYAN, 4));
+            int shown = Math.max(3, pct);
+            track.addView(fill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, shown));
+            track.addView(new android.view.View(this), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 100 - shown));
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(10));
+            tl.topMargin = dp(4);
+            info.addView(track, tl);
+        }
         LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         il.setMarginStart(dp(12));
         box.addView(info, il);
@@ -164,6 +187,7 @@ public class WishlistActivity extends ScrollScreenActivity {
         new NeoSheet(this, it.name)
                 .addButton("Ubah harga atau target", 1, () ->
                         startActivity(new Intent(this, ItemFormActivity.class).putExtra("id", it.id)))
+                .addButton(it.saved > 0 ? "Atur tabungan" : "Mulai menabung", 1, () -> saving(it))
                 .addButton("Tandai sudah dibeli", 0, () -> {
                     Repo repo = Repo.get(this);
                     Item full = repo.item(it.id);
@@ -187,5 +211,52 @@ public class WishlistActivity extends ScrollScreenActivity {
                         .addButton("Batal", 1, null)
                         .show())
                 .show();
+    }
+
+    /** Tambah atau ambil tabungan untuk satu barang incaran. */
+    private void saving(Item it) {
+        long goal = id.kurasi.app.util.Savings.goal(it);
+        NeoSheet s = new NeoSheet(this, "Tabungan " + it.name);
+        TextView now = new TextView(this, null, 0, R.style.Neo_Body);
+        now.setText("Terkumpul " + id.kurasi.app.util.Fmt.rp(it.saved) + (goal > 0 ? " dari " + id.kurasi.app.util.Fmt.rp(goal)
+                + ". Kurang " + id.kurasi.app.util.Fmt.rp(id.kurasi.app.util.Savings.remaining(it.saved, goal)) + "." : "."));
+        now.setTextSize(14);
+        s.body().addView(now);
+        s.body().addView(Ui.label(this, "Jumlah"));
+        android.widget.EditText amount = new android.widget.EditText(this, null, 0, R.style.Neo_Input);
+        amount.setHint("Rp");
+        amount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        amount.addTextChangedListener(new MoneyWatcher(amount, null));
+        s.body().addView(amount);
+        id.kurasi.app.ui.view.FlowLayout quick = new id.kurasi.app.ui.view.FlowLayout(this);
+        for (long q : new long[]{20_000, 50_000, 100_000, 500_000}) {
+            quick.addView(Ui.chip(this, "+" + id.kurasi.app.util.Fmt.jt(q), false, v -> {
+                long cur = id.kurasi.app.util.Fmt.parseMoney(amount.getText());
+                amount.setText(String.valueOf(cur + q));
+                amount.setSelection(amount.getText().length());
+            }));
+        }
+        s.body().addView(quick);
+        s.body().addView(Ui.button(this, "Tambah tabungan", 0, v -> change(s, it, amount, 1)), Ui.fullWidth(this, 56, 14));
+        if (it.saved > 0) {
+            s.body().addView(Ui.button(this, "Ambil dari tabungan", 1, v -> change(s, it, amount, -1)),
+                    Ui.fullWidth(this, 54, 10));
+        }
+        s.show();
+    }
+
+    private void change(NeoSheet s, Item it, android.widget.EditText amount, int sign) {
+        long v = id.kurasi.app.util.Fmt.parseMoney(amount.getText());
+        if (v <= 0) {
+            amount.setError("Isi jumlahnya dulu");
+            amount.requestFocus();
+            return;
+        }
+        long saved = Repo.get(this).addSaving(it.id, sign * v);
+        long goal = id.kurasi.app.util.Savings.goal(it);
+        toast(goal > 0 && saved >= goal ? "Tabungan " + it.name + " sudah cukup"
+                : "Tabungan sekarang " + id.kurasi.app.util.Fmt.rp(saved));
+        s.dismiss();
+        rebuild();
     }
 }

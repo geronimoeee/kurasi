@@ -46,6 +46,64 @@ public final class ImageStore {
         return new File(photosDir(c), UUID.randomUUID() + ".jpg");
     }
 
+    /** Berkas baru di folder foto dengan akhiran [ext] tanpa titik, misalnya "png" atau "m4a". */
+    public static File newFile(Context c, String ext) {
+        return new File(photosDir(c), UUID.randomUUID() + "." + ext);
+    }
+
+    /** Akhiran berkas yang dipertahankan saat memulihkan cadangan; selain ini dianggap foto JPEG. */
+    public static String keptExtension(String name) {
+        String n = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
+        if (n.endsWith(".png")) return "png";
+        if (n.endsWith(".m4a")) return "m4a";
+        return "jpg";
+    }
+
+    /** Foto berlatar transparan (hasil hapus latar) disimpan sebagai PNG supaya transparannya tidak hilang. */
+    static boolean isPng(String path) {
+        return path != null && path.toLowerCase(java.util.Locale.ROOT).endsWith(".png");
+    }
+
+    /** Simpan [b] sebagai berkas PNG baru di folder foto. Jalankan di thread latar. */
+    public static String savePng(Context c, Bitmap b) throws IOException {
+        File dst = new File(photosDir(c), UUID.randomUUID() + ".png");
+        try (OutputStream out = new FileOutputStream(dst)) {
+            b.compress(Bitmap.CompressFormat.PNG, 100, out);
+        }
+        return dst.getAbsolutePath();
+    }
+
+    /** Simpan [b] dengan format yang sama seperti foto [like]: PNG kalau transparan, selain itu JPEG. */
+    private static String saveLike(Context c, String like, Bitmap b) throws IOException {
+        if (isPng(like)) return savePng(c, b);
+        File dst = newPhotoFile(c);
+        try (OutputStream out = new FileOutputStream(dst)) {
+            b.compress(Bitmap.CompressFormat.JPEG, 90, out);
+        }
+        return dst.getAbsolutePath();
+    }
+
+    /**
+     * Salinan foto yang dipotong ke [frac] (kotak dalam pecahan 0..1 dari lebar dan tinggi foto). Berkas baru,
+     * seperti rotated(...). Jalankan di thread latar.
+     */
+    public static String cropped(Context c, String path, android.graphics.RectF frac) throws IOException {
+        Bitmap bmp = decode(path, MAX_SIDE);
+        if (bmp == null) throw new IOException("Gambar tidak valid");
+        int[] box = cropBox(bmp.getWidth(), bmp.getHeight(), frac.left, frac.top, frac.right, frac.bottom);
+        Bitmap cut = Bitmap.createBitmap(bmp, box[0], box[1], box[2], box[3]);
+        return saveLike(c, path, cut);
+    }
+
+    /** Kotak piksel {kiri, atas, lebar, tinggi} dari pecahan, selalu di dalam gambar dan paling kecil 1 piksel. */
+    static int[] cropBox(int width, int height, float l, float t, float r, float b) {
+        int left = Math.max(0, Math.min(width - 1, Math.round(Math.min(l, r) * width)));
+        int top = Math.max(0, Math.min(height - 1, Math.round(Math.min(t, b) * height)));
+        int right = Math.max(left + 1, Math.min(width, Math.round(Math.max(l, r) * width)));
+        int bottom = Math.max(top + 1, Math.min(height, Math.round(Math.max(t, b) * height)));
+        return new int[]{left, top, right - left, bottom - top};
+    }
+
     /** Salin gambar dari Uri (galeri) ke penyimpanan aplikasi. Mengembalikan path file. */
     public static String importUri(Context c, Uri uri) throws IOException {
         File raw = new File(c.getCacheDir(), "import_" + UUID.randomUUID());
@@ -83,11 +141,7 @@ public final class ImageStore {
         Matrix m = new Matrix();
         m.postRotate(90);
         Bitmap turned = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
-        File dst = newPhotoFile(c);
-        try (OutputStream out = new FileOutputStream(dst)) {
-            turned.compress(Bitmap.CompressFormat.JPEG, 90, out);
-        }
-        return dst.getAbsolutePath();
+        return saveLike(c, path, turned);
     }
 
     private static void normalize(File src, File dst) throws IOException {

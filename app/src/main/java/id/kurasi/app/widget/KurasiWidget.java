@@ -23,6 +23,8 @@ public class KurasiWidget extends AppWidgetProvider {
     }
 
     public static void refresh(Context c) {
+        // widget perawatan ikut diperbarui di setiap titik yang mengubah koleksi
+        CareWidget.refresh(c);
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         int[] ids = m.getAppWidgetIds(new ComponentName(c, KurasiWidget.class));
         if (ids == null || ids.length == 0) return;

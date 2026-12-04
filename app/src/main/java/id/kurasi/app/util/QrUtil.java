@@ -17,6 +17,8 @@ public final class QrUtil {
     private QrUtil() {}
 
     private static final String PREFIX = "kurasi:";
+    /** QR label lokasi simpan, misalnya ditempel di rak atau kotak. */
+    private static final String LOCATION = "kurasi-lokasi:";
 
     public static String payload(String itemCode) {
         return PREFIX + itemCode;
@@ -27,6 +29,19 @@ public final class QrUtil {
         if (raw == null) return null;
         String t = raw.trim();
         return t.startsWith(PREFIX) ? t.substring(PREFIX.length()) : null;
+    }
+
+    public static String locationPayload(String location) {
+        return LOCATION + location.trim();
+    }
+
+    /** Nama lokasi dari isi QR label lokasi, atau null kalau bukan. */
+    public static String parseLocation(String raw) {
+        if (raw == null) return null;
+        String t = raw.trim();
+        if (!t.startsWith(LOCATION)) return null;
+        String name = t.substring(LOCATION.length()).trim();
+        return name.isEmpty() ? null : name;
     }
 
     public static Bitmap bitmap(String content, int sizePx) {

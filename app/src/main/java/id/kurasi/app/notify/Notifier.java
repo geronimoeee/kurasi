@@ -114,6 +114,47 @@ public final class Notifier {
                 it.name + ": sisa " + days + " hari (sampai " + Fmt.date(it.warrantyUntil) + ").", it.id);
     }
 
+    /** Hari jadi satu barang. Mengetuknya membuka kartu, tempat gambar hari jadinya bisa dibagikan. */
+    public static boolean anniversary(Context c, Item it, int years) {
+        return post(c, (int) (70_000 + it.id), years + " tahun bersama " + it.name,
+                "Hari ini hari jadinya. Ketuk untuk melihat kartu dan membagikan kartu hari jadinya.", it.id);
+    }
+
+    /** Banyak hari jadi sekaligus, dijadikan satu pemberitahuan supaya tidak berderet. */
+    public static boolean anniversaries(Context c, int count, String first) {
+        return post(c, 69_999, count + " barang berulang tahun hari ini",
+                first + " dan " + (count - 1) + " barang lain. Buka kartunya untuk membagikan kartu hari jadi.", 0);
+    }
+
+    /** Satu jadwal perawatan yang sudah waktunya. */
+    public static boolean care(Context c, id.kurasi.app.data.Models.Care t, int daysLeft) {
+        return post(c, (int) (80_000 + t.id), t.name + ": " + t.itemName,
+                (daysLeft < 0 ? "Terlambat " + -daysLeft + " hari. " : "Waktunya hari ini. ")
+                        + "Ketuk untuk membuka kartunya, lalu tandai Sudah di Perawatan.", t.itemId);
+    }
+
+    /** Waktunya memotret perkembangan barang lagi; membuka layar foto perkembangannya. */
+    public static boolean progress(Context c, Item it, int daysLate) {
+        return send(c, (int) (90_000 + it.id), "Foto perkembangan " + it.name,
+                (daysLate > 0 ? "Sudah lewat " + daysLate + " hari dari jadwal. " : "Waktunya foto lagi hari ini. ")
+                        + "Ketuk untuk memotret dan membandingkannya.",
+                new Intent(c, id.kurasi.app.ui.ProgressActivity.class)
+                        .putExtra(id.kurasi.app.ui.ProgressActivity.EXTRA_ID, it.id));
+    }
+
+    /** Pengingat perawatan yang sudah dikerjakan tidak perlu tetap tampil. */
+    public static void cancelCare(Context c, long careId) {
+        NotificationManagerCompat.from(c).cancel((int) (80_000 + careId));
+        NotificationManagerCompat.from(c).cancel(79_999);
+    }
+
+    /** Banyak jadwal perawatan sekaligus, dijadikan satu pemberitahuan yang membuka daftar perawatan. */
+    public static boolean cares(Context c, int count, String first) {
+        return send(c, 79_999, count + " jadwal perawatan sudah waktunya",
+                first + " dan " + (count - 1) + " jadwal lain. Ketuk untuk melihat semuanya.",
+                new Intent(c, id.kurasi.app.ui.CareActivity.class));
+    }
+
     public static boolean limit(Context c, int pct, long used, long limit) {
         return post(c, 40_000, pct >= 100 ? "Pengeluaran melewati batas" : "Pengeluaran hampir mencapai batas",
                 "Bulan ini sudah " + Fmt.rp(used) + " dari batas " + Fmt.rp(limit) + " (" + pct + "%).", 0);
