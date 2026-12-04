@@ -309,9 +309,12 @@ public class CardActivity extends BaseActivity {
                                     + (item.tradeFrom.isEmpty() ? "" : " dengan " + item.tradeFrom)))),
                     Ui.fullWidth(this, 54, 14));
         }
+        buildExpiry();
+        buildGift();
         buildCare();
         buildUsage();
         buildDamage();
+        buildLinks();
         buildStory();
 
         if (loan != null) {
@@ -379,6 +382,10 @@ public class CardActivity extends BaseActivity {
                 if (sb.length() > 0) sb.append("\n");
                 sb.append("Barcode: ").append(item.barcode);
             }
+            if (!item.tags.isEmpty()) {
+                if (sb.length() > 0) sb.append("\n");
+                sb.append("Tag: ").append(id.kurasi.app.util.Tags.display(item.tags));
+            }
             if (!item.note.isEmpty()) {
                 if (sb.length() > 0) sb.append("\n");
                 sb.append("Catatan: ").append(item.note);
@@ -424,6 +431,10 @@ public class CardActivity extends BaseActivity {
             extras.add(Ui.button(this, item.storyAudio.isEmpty() ? "Rekam cerita" : "Ganti cerita", 1,
                     v -> recordStory()));
         }
+        if (!item.giftFrom.isEmpty() && !item.giftThanked) {
+            extras.add(Ui.button(this, "Kirim terima kasih", 1, v -> thankSheet()));
+        }
+        extras.add(Ui.button(this, "Hubungkan barang", 1, v -> LinkSheet.pick(this, item, this::load)));
         extras.add(Ui.button(this, "Kirim lewat QR", 1, v -> CardQrSheet.show(this, item, col)));
         extras.add(Ui.button(this, "Duplikat item", 1, v ->
                 startActivity(new Intent(this, ItemFormActivity.class).putExtra(ItemFormActivity.EXTRA_COPY, itemId))));
@@ -440,6 +451,77 @@ public class CardActivity extends BaseActivity {
             }
             panels.addView(row, wrapTopParams(i == 0 ? 14 : 10));
         }
+    }
+
+    /** Tanggal kedaluwarsa barang habis pakai; berwarna kalau sudah dekat atau lewat. */
+    private void buildExpiry() {
+        if (item.expiresAt <= 0 || !Models.S_OWNED.equals(item.status)) return;
+        int left = id.kurasi.app.util.Expiry.daysLeft(item.expiresAt, System.currentTimeMillis(),
+                java.util.TimeZone.getDefault());
+        panels.addView(row("Kedaluwarsa", Fmt.date(item.expiresAt) + " · " + id.kurasi.app.util.Expiry.text(left),
+                left < 0 ? Neo.PINK : left <= 30 ? Neo.ORANGE : Neo.PAPER));
+    }
+
+    /** Asal hadiah; ketuk untuk mengirim atau menandai ucapan terima kasih. */
+    private void buildGift() {
+        if (item.giftFrom.isEmpty() || Models.S_WISHLIST.equals(item.status)) return;
+        String text = "Dari " + item.giftFrom + (item.giftNote.isEmpty() ? "" : " · " + item.giftNote) + "\n"
+                + (item.giftThanked ? "Sudah bilang terima kasih" : "Belum bilang terima kasih");
+        View r = row("Hadiah", text, item.giftThanked ? Neo.PAPER : Neo.LAVENDER);
+        r.setOnClickListener(v -> thankSheet());
+        r.setContentDescription("Hadiah: " + text + ". Ketuk untuk ucapan terima kasih.");
+        panels.addView(r);
+    }
+
+    /** Pesan terima kasih siap kirim ke pemberi hadiah, atau sekadar ditandai sudah. */
+    private void thankSheet() {
+        NeoSheet s = new NeoSheet(this, "Terima kasih");
+        s.body().addView(Ui.label(this, "Pesan untuk " + item.giftFrom));
+        android.widget.EditText msg = new android.widget.EditText(this, null, 0, R.style.Neo_Input);
+        msg.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        msg.setSingleLine(false);
+        msg.setMinLines(3);
+        msg.setGravity(android.view.Gravity.TOP);
+        msg.setPadding(dp(14), dp(12), dp(14), dp(12));
+        msg.setText(id.kurasi.app.util.GiftText.thanks(item.giftFrom, item.name, item.giftNote));
+        s.body().addView(msg);
+        s.addButton("Kirim pesan", 0, () -> {
+            startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, msg.getText().toString()), "Kirim terima kasih"));
+            repo.setGiftThanked(itemId, true);
+            load();
+        });
+        if (item.giftThanked) {
+            s.addButton("Tandai belum", 1, () -> {
+                repo.setGiftThanked(itemId, false);
+                load();
+            });
+        } else {
+            s.addButton("Sudah, tandai saja", 1, () -> {
+                repo.setGiftThanked(itemId, true);
+                toast("Ditandai sudah berterima kasih");
+                load();
+            });
+        }
+        s.addButton("Batal", 1, null);
+        s.show();
+    }
+
+    /** Barang yang dihubungkan; ketuk untuk melihat semuanya. */
+    private void buildLinks() {
+        List<Item> linked = repo.linked(item.id);
+        if (linked.isEmpty()) return;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < Math.min(3, linked.size()); i++) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(linked.get(i).name);
+        }
+        if (linked.size() > 3) sb.append("\n+").append(linked.size() - 3).append(" barang lain");
+        View r = row("Barang terkait · " + linked.size(), sb.toString(), Neo.PAPER);
+        r.setOnClickListener(v -> LinkSheet.list(this, item, this::load));
+        r.setContentDescription("Barang terkait: " + sb + ". Ketuk untuk melihat semuanya.");
+        panels.addView(r);
     }
 
     /** Jadwal perawatan terdekat; ketuk untuk membuka semua jadwal barang ini. */

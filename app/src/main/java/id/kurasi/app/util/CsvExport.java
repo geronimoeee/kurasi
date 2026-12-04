@@ -17,7 +17,7 @@ public final class CsvExport {
     public static String build(Repo repo) {
         // penanda UTF-8 (BOM) di awal supaya Excel membaca huruf beraksen dengan benar
         StringBuilder sb = new StringBuilder("\uFEFF");
-        sb.append("kode,koleksi,nama,status,kondisi,harga_beli,nilai_sekarang,harga_jual,tanggal_jual,tanggal_beli,skor,tier,detail,catatan,lokasi_simpan,ditukar_dengan,teman_tukar,barcode,siap_tukar,tabungan\n");
+        sb.append("kode,koleksi,nama,status,kondisi,harga_beli,nilai_sekarang,harga_jual,tanggal_jual,tanggal_beli,skor,tier,detail,catatan,lokasi_simpan,ditukar_dengan,teman_tukar,barcode,siap_tukar,tabungan,tag,kedaluwarsa,hadiah_dari,acara_hadiah\n");
         Map<Long, Collection> cols = new HashMap<>();
         for (Collection c : repo.collections()) cols.put(c.id, c);
         List<Item> items = repo.items(0, null, null);
@@ -42,7 +42,8 @@ public final class CsvExport {
                     it.acquiredAt > 0 ? Fmt.date(it.acquiredAt) : "",
                     String.valueOf(it.score), Rarity.of(it.score).label, detail.toString(), it.note,
                     it.location, it.tradeWith, it.tradeFrom, it.barcode, it.tradeable ? "ya" : "",
-                    it.saved > 0 ? String.valueOf(it.saved) : "");
+                    it.saved > 0 ? String.valueOf(it.saved) : "", it.tags,
+                    it.expiresAt > 0 ? Fmt.date(it.expiresAt) : "", it.giftFrom, it.giftNote);
         }
         return sb.toString();
     }

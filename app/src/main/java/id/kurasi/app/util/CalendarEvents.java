@@ -11,11 +11,14 @@ import id.kurasi.app.data.Models.Care;
 import id.kurasi.app.data.Models.Item;
 import id.kurasi.app.data.Models.Loan;
 
-/** Kejadian koleksi dalam satu bulan: beli, jual, tukar, tempo pinjam, garansi habis, dan jadwal rawat. */
+/**
+ * Kejadian koleksi dalam satu bulan: beli, jual, tukar, tempo pinjam, garansi habis, kedaluwarsa, barang teman
+ * yang harus dikembalikan, dan jadwal rawat.
+ */
 public final class CalendarEvents {
     private CalendarEvents() {}
 
-    public enum Kind { BUY, SELL, TRADE, LOAN_DUE, WARRANTY, CARE }
+    public enum Kind { BUY, SELL, TRADE, LOAN_DUE, WARRANTY, CARE, EXPIRY, BORROW_DUE }
 
     public static final class Event {
         public final long at;
@@ -52,6 +55,12 @@ public final class CalendarEvents {
     /** Semua kejadian di bulan itu, urut waktu. [loans] hanya yang masih dipinjam. */
     public static List<Event> forMonth(int year, int month0, List<Item> items, List<Loan> loans, List<Care> cares,
                                        TimeZone tz) {
+        return forMonth(year, month0, items, loans, cares, new ArrayList<>(), tz);
+    }
+
+    /** Sama seperti di atas, ditambah barang teman yang belum dikembalikan. */
+    public static List<Event> forMonth(int year, int month0, List<Item> items, List<Loan> loans, List<Care> cares,
+                                       List<Models.Borrowed> borrowed, TimeZone tz) {
         long from = monthStart(year, month0, tz);
         long to = month0 == 11 ? monthStart(year + 1, 0, tz) : monthStart(year, month0 + 1, tz);
         List<Event> out = new ArrayList<>();
@@ -62,11 +71,16 @@ public final class CalendarEvents {
                 add(out, from, to, it.soldAt, it.traded() ? Kind.TRADE : Kind.SELL, it.name, it.id);
             } else {
                 add(out, from, to, it.warrantyUntil, Kind.WARRANTY, it.name, it.id);
+                add(out, from, to, it.expiresAt, Kind.EXPIRY, it.name, it.id);
             }
         }
         for (Loan l : loans) {
             if (l.returnedAt > 0) continue;
             add(out, from, to, l.dueAt, Kind.LOAN_DUE, l.itemName + " · " + l.borrower, l.itemId);
+        }
+        for (Models.Borrowed b : borrowed) {
+            if (b.returnedAt > 0) continue;
+            add(out, from, to, b.dueAt, Kind.BORROW_DUE, b.name + (b.owner.isEmpty() ? "" : " · " + b.owner), 0);
         }
         for (Care t : cares) {
             long every = Math.max(1, t.everyDays) * CareDue.DAY;
@@ -92,6 +106,8 @@ public final class CalendarEvents {
             case TRADE: return "Tukar";
             case LOAN_DUE: return "Tempo pinjam";
             case WARRANTY: return "Garansi habis";
+            case EXPIRY: return "Kedaluwarsa";
+            case BORROW_DUE: return "Kembalikan";
             default: return "Rawat";
         }
     }

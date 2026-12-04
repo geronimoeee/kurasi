@@ -155,6 +155,34 @@ public final class Notifier {
                 new Intent(c, id.kurasi.app.ui.CareActivity.class));
     }
 
+    /** Barang habis pakai mendekati atau melewati tanggal kedaluwarsa. */
+    public static boolean expiry(Context c, Item it, int daysLeft) {
+        return post(c, (int) (100_000 + it.id), daysLeft <= 0 ? "Sudah kedaluwarsa: " + it.name
+                        : "Hampir kedaluwarsa: " + it.name,
+                "Tanggal kedaluwarsa " + Fmt.date(it.expiresAt) + " (" + id.kurasi.app.util.Expiry.text(daysLeft) + ").",
+                it.id);
+    }
+
+    /** Nilai satu barang sudah naik melewati ambang sinyal jual. */
+    public static boolean sellSignal(Context c, Item it, int pct, boolean hidden) {
+        return post(c, (int) (110_000 + it.id), "Nilai " + it.name + " naik " + pct + "%",
+                (hidden ? "" : "Dibeli " + Fmt.rp(it.price) + ", sekarang " + Fmt.rp(it.value) + ". ")
+                        + "Kalau memang mau dilepas, ini saat yang bagus.", it.id);
+    }
+
+    /** Banyak barang sekaligus melewati ambang sinyal jual. */
+    public static boolean sellSignals(Context c, int count, String first, int threshold) {
+        return post(c, 109_999, count + " barang nilainya naik " + threshold + "% atau lebih",
+                first + " dan " + (count - 1) + " barang lain. Lihat daftarnya di lonceng Binder.", 0);
+    }
+
+    /** Barang milik teman harus dikembalikan besok atau sudah lewat. Membuka daftar barang teman. */
+    public static boolean borrowedDue(Context c, id.kurasi.app.data.Models.Borrowed b, boolean late) {
+        return send(c, (int) (120_000 + b.id), late ? "Barang teman terlambat dikembalikan" : "Kembalikan besok",
+                b.name + (b.owner.isEmpty() ? "" : " milik " + b.owner) + ", tempo " + Fmt.date(b.dueAt) + ".",
+                new Intent(c, id.kurasi.app.ui.BorrowedActivity.class));
+    }
+
     public static boolean limit(Context c, int pct, long used, long limit) {
         return post(c, 40_000, pct >= 100 ? "Pengeluaran melewati batas" : "Pengeluaran hampir mencapai batas",
                 "Bulan ini sudah " + Fmt.rp(used) + " dari batas " + Fmt.rp(limit) + " (" + pct + "%).", 0);

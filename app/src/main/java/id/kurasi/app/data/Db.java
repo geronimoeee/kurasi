@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 /** Skema SQLite Kurasi. Semua relasi memakai ON DELETE CASCADE. */
 public class Db extends SQLiteOpenHelper {
     private static final String NAME = "kurasi.db";
-    private static final int VERSION = 8;
+    private static final int VERSION = 9;
 
     public Db(Context context) {
         super(context, NAME, null, VERSION);
@@ -89,7 +89,12 @@ public class Db extends SQLiteOpenHelper {
                 + "barcode TEXT NOT NULL DEFAULT '',"
                 + "tradeable INTEGER NOT NULL DEFAULT 0,"
                 + "saved INTEGER NOT NULL DEFAULT 0,"
-                + "progress_every INTEGER NOT NULL DEFAULT 0)");
+                + "progress_every INTEGER NOT NULL DEFAULT 0,"
+                + "expires_at INTEGER NOT NULL DEFAULT 0,"
+                + "gift_from TEXT NOT NULL DEFAULT '',"
+                + "gift_note TEXT NOT NULL DEFAULT '',"
+                + "gift_thanked INTEGER NOT NULL DEFAULT 0,"
+                + "tags TEXT NOT NULL DEFAULT '')");
         db.execSQL("CREATE INDEX idx_items_collection ON items(collection_id)");
 
         db.execSQL("CREATE TABLE item_values ("
@@ -117,6 +122,26 @@ public class Db extends SQLiteOpenHelper {
         createSmartFilters(db);
         createCareAndProgress(db);
         createLogs(db);
+        createLinksAndBorrowed(db);
+    }
+
+    /** Tabel yang lahir di versi 9: barang yang saling terkait, dan barang teman yang sedang dipinjam. */
+    private static void createLinksAndBorrowed(SQLiteDatabase db) {
+        // satu pasangan disimpan dua arah, jadi barang terkait cukup dicari dari kolom item_id
+        db.execSQL("CREATE TABLE item_links ("
+                + "item_id INTEGER NOT NULL REFERENCES items(_id) ON DELETE CASCADE,"
+                + "other_id INTEGER NOT NULL REFERENCES items(_id) ON DELETE CASCADE,"
+                + "PRIMARY KEY (item_id, other_id))");
+        db.execSQL("CREATE INDEX idx_links_other ON item_links(other_id)");
+        // barang milik orang lain tidak masuk tabel items, supaya tidak ikut dihitung sebagai koleksi
+        db.execSQL("CREATE TABLE borrowed_items ("
+                + "_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "name TEXT NOT NULL,"
+                + "owner TEXT NOT NULL DEFAULT '',"
+                + "borrowed_at INTEGER NOT NULL,"
+                + "due_at INTEGER NOT NULL DEFAULT 0,"
+                + "returned_at INTEGER NOT NULL DEFAULT 0,"
+                + "note TEXT NOT NULL DEFAULT '')");
     }
 
     /** Tabel yang lahir di versi 8: riwayat perawatan, catatan pemakaian, dan catatan kerusakan. */
@@ -237,6 +262,15 @@ public class Db extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE items ADD COLUMN saved INTEGER NOT NULL DEFAULT 0");
             db.execSQL("ALTER TABLE items ADD COLUMN progress_every INTEGER NOT NULL DEFAULT 0");
             createLogs(db);
+        }
+        // Versi 9: tanggal kedaluwarsa, asal hadiah, tag, barang terkait, dan barang yang dipinjam dari teman.
+        if (oldVersion < 9) {
+            db.execSQL("ALTER TABLE items ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE items ADD COLUMN gift_from TEXT NOT NULL DEFAULT ''");
+            db.execSQL("ALTER TABLE items ADD COLUMN gift_note TEXT NOT NULL DEFAULT ''");
+            db.execSQL("ALTER TABLE items ADD COLUMN gift_thanked INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE items ADD COLUMN tags TEXT NOT NULL DEFAULT ''");
+            createLinksAndBorrowed(db);
         }
     }
 }

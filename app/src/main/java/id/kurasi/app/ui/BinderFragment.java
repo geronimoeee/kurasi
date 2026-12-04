@@ -825,6 +825,25 @@ public class BinderFragment extends ScreenFragment implements Refreshable {
         wl.setMarginStart(dp(8));
         extra.addView(warranty, wl);
         s.body().addView(extra);
+
+        // tag hanya ditampilkan kalau sudah pernah dipakai; tag yang terpilih tetap muncul walau sudah tidak dipakai
+        List<String> tags = repo.allTags();
+        if (!advanced.tag.isEmpty() && !tags.contains(advanced.tag)) tags.add(0, advanced.tag);
+        if (tags.isEmpty()) return;
+        s.body().addView(Ui.label(ctx(), "Tag"));
+        id.kurasi.app.ui.view.FlowLayout row = new id.kurasi.app.ui.view.FlowLayout(ctx());
+        List<TextView> chips = new ArrayList<>();
+        for (String t : tags) {
+            TextView chip = Ui.chip(ctx(), "#" + t, t.equals(advanced.tag), null);
+            chip.setOnClickListener(v -> {
+                advanced.tag = t.equals(advanced.tag) ? "" : t;
+                for (TextView c : chips) c.setSelected(c == chip && !advanced.tag.isEmpty());
+                refreshGrid();
+            });
+            chips.add(chip);
+            row.addView(chip);
+        }
+        s.body().addView(row);
     }
 
     private EditText priceInput(String hint, long value, java.util.function.LongConsumer apply) {
@@ -877,7 +896,8 @@ public class BinderFragment extends ScreenFragment implements Refreshable {
         List<Attention.Note> notes = Attention.list(ctx());
         if (notes.isEmpty()) {
             TextView t = new TextView(ctx(), null, 0, R.style.Neo_Body);
-            t.setText("Semua aman. Tidak ada pinjaman jatuh tempo, garansi yang hampir habis, atau harga wishlist yang turun.");
+            t.setText("Semua aman. Tidak ada pinjaman jatuh tempo, barang yang hampir kedaluwarsa, garansi yang "
+                    + "hampir habis, atau harga wishlist yang turun.");
             s.body().addView(t);
         }
         for (Attention.Note note : notes) {
@@ -896,6 +916,7 @@ public class BinderFragment extends ScreenFragment implements Refreshable {
                 s.dismiss();
                 startActivity(note.itemId > 0
                         ? new Intent(ctx(), CardActivity.class).putExtra("id", note.itemId)
+                        : Attention.BORROWED.equals(note.screen) ? new Intent(ctx(), BorrowedActivity.class)
                         : new Intent(ctx(), SettingsActivity.class));
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -951,14 +972,16 @@ public class BinderFragment extends ScreenFragment implements Refreshable {
                         R.drawable.ic_trade, Neo.PINK, TradeListActivity.class),
                 menuTile(s, "Kelola koleksi", "Jenis dan isian", R.drawable.ic_grid, Neo.LAVENDER,
                         CollectionsActivity.class));
-        LinearLayout last = new LinearLayout(ctx());
-        last.setBaselineAligned(false);
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        sl.topMargin = dp(12);
-        last.addView(menuTile(s, "Pengaturan", "PIN, cadangan, dan pengingat", R.drawable.ic_tune, Neo.COMMON,
-                SettingsActivity.class), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        s.body().addView(last, sl);
+        int borrowed = repo.borrowed(true).size();
+        menuRow(s,
+                menuTile(s, "Pinjam dari teman", borrowed > 0 ? borrowed + " barang teman" : "Jangan lupa kembalikan",
+                        R.drawable.ic_borrow, Neo.ACCENT, BorrowedActivity.class),
+                menuTile(s, "Belanja", "Per tahun dan bulan", R.drawable.ic_chart, Neo.ORANGE, SpendingActivity.class));
+        menuRow(s,
+                menuTile(s, "Tambah banyak", "Banyak foto sekaligus", R.drawable.ic_stack, Neo.CYAN,
+                        BatchAddActivity.class),
+                menuTile(s, "Pengaturan", "PIN, cadangan, dan pengingat", R.drawable.ic_tune, Neo.COMMON,
+                        SettingsActivity.class));
         s.show();
     }
 

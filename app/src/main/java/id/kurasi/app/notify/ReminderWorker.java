@@ -149,6 +149,41 @@ public class ReminderWorker extends Worker {
             if (Notifier.progress(c, it, -left)) Prefs.markNotified(c, key);
         }
 
+        // barang teman yang harus dikembalikan besok atau sudah lewat: sekali per hari
+        for (Models.Borrowed b : repo.borrowedDueBefore(now + DAY)) {
+            String key = "bor_" + b.id + "_" + today;
+            if (Prefs.wasNotified(c, key)) continue;
+            if (Notifier.borrowedDue(c, b, b.dueAt < now)) Prefs.markNotified(c, key);
+        }
+
+        // kedaluwarsa: sebulan, seminggu, dan pada harinya; dikunci ke tanggalnya supaya tanggal baru diingatkan lagi
+        for (Item it : repo.expiringBefore(now + 31 * DAY)) {
+            int left = id.kurasi.app.util.Expiry.daysLeft(it.expiresAt, now, tz);
+            String stage = id.kurasi.app.util.Expiry.stage(left);
+            if (stage == null) continue;
+            String key = "exp_" + it.id + "_" + day.format(new java.util.Date(it.expiresAt)) + "_" + stage;
+            if (Prefs.wasNotified(c, key)) continue;
+            if (Notifier.expiry(c, it, left)) Prefs.markNotified(c, key);
+        }
+
+        // sinyal jual: sekali per barang per ambang
+        int threshold = Prefs.sellSignal(c);
+        List<Item> rising = new java.util.ArrayList<>();
+        for (Item it : repo.sellSignals(threshold)) {
+            if (!Prefs.wasNotified(c, "sell_" + it.id + "_" + threshold)) rising.add(it);
+        }
+        if (rising.size() > 3) {
+            if (Notifier.sellSignals(c, rising.size(), rising.get(0).name, threshold)) {
+                for (Item it : rising) Prefs.markNotified(c, "sell_" + it.id + "_" + threshold);
+            }
+        } else {
+            boolean hidden = Prefs.hideValue(c);
+            for (Item it : rising) {
+                int pct = id.kurasi.app.util.SellSignal.gainPct(it.price, it.value);
+                if (Notifier.sellSignal(c, it, pct, hidden)) Prefs.markNotified(c, "sell_" + it.id + "_" + threshold);
+            }
+        }
+
         // batas pengeluaran bulanan: 80% dan 100%
         long limit = Prefs.monthlyLimit(c);
         if (limit > 0) {

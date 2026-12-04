@@ -27,6 +27,7 @@ public final class ItemCopy {
         it.acquiredAt = now;
         it.location = src.location;
         it.barcode = src.barcode;
+        it.tags = src.tags;
         it.values = new HashMap<>(src.values);
         return it;
     }

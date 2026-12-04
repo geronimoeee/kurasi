@@ -100,6 +100,16 @@ public final class Models {
         public long saved;
         /** Ingatkan foto perkembangan tiap sekian hari. 0 = mati. */
         public int progressEvery;
+        /** Tanggal kedaluwarsa barang habis pakai. 0 = tidak dicatat. */
+        public long expiresAt;
+        /** Pemberi hadiah. Kosong = barang dibeli sendiri. */
+        public String giftFrom = "";
+        /** Acara pemberian hadiah, misalnya Ulang tahun. */
+        public String giftNote = "";
+        /** Sudah berterima kasih ke pemberi hadiah. */
+        public boolean giftThanked;
+        /** Tag bebas dipisah koma, huruf kecil semua (lihat util.Tags). */
+        public String tags = "";
         /** Path foto selain sampul. null = belum dibaca, jadi menyimpan item tidak mengubahnya. */
         public java.util.ArrayList<String> morePhotos;
         /** Nilai field dinamis: id field -> isi. */
@@ -209,5 +219,18 @@ public final class Models {
         public int color;
         public long amount;
         public int count;
+    }
+
+    /** Barang milik teman yang sedang kita pinjam. */
+    public static class Borrowed {
+        public long id;
+        public String name = "";
+        public String owner = "";
+        public long borrowedAt;
+        /** Tanggal harus dikembalikan. 0 = tanpa tenggat. */
+        public long dueAt;
+        /** 0 = masih di tangan kita. */
+        public long returnedAt;
+        public String note = "";
     }
 }

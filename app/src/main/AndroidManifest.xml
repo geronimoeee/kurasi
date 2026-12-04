@@ -108,6 +108,12 @@
         <activity
             android:screenOrientation="portrait" android:name=".ui.CalendarActivity" />
         <activity
+            android:screenOrientation="portrait" android:name=".ui.BorrowedActivity" />
+        <activity
+            android:screenOrientation="portrait" android:name=".ui.SpendingActivity" />
+        <activity
+            android:screenOrientation="portrait" android:name=".ui.BatchAddActivity" />
+        <activity
             android:screenOrientation="portrait" android:name=".ui.OnboardingActivity" />
         <activity
             android:screenOrientation="portrait"

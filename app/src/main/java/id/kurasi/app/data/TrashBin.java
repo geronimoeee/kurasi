@@ -23,7 +23,7 @@ final class TrashBin {
     private static final String ITEM = "item";
     /** Tabel anak item yang ikut dibungkus. */
     private static final String[] CHILDREN = {"item_values", "value_history", "loans", "item_photos", "care_tasks",
-            "progress_photos", "care_log", "usage_log", "damage_notes"};
+            "progress_photos", "care_log", "usage_log", "damage_notes", "item_links"};
 
     /** Mengembalikan id isi sampah yang baru, atau 0 kalau itemnya tidak ada. */
     static long put(SQLiteDatabase d, long itemId, long now) {
@@ -83,6 +83,14 @@ final class TrashBin {
                 // detail yang sudah dihapus dari koleksinya tidak bisa dipasang lagi
                 if ("item_values".equals(table)
                         && !exists(d, "field_defs", "_id", v.getAsString("field_id"))) continue;
+                // hubungan hanya dipasang lagi kalau barang pasangannya masih ada, dan selalu dua arah
+                if ("item_links".equals(table)) {
+                    Long other = v.getAsLong("other_id");
+                    if (other == null || other == itemId || !exists(d, "items", "_id", "" + other)) continue;
+                    Repo.insertLink(d, itemId, other);
+                    Repo.insertLink(d, other, itemId);
+                    continue;
+                }
                 if ("care_log".equals(table)) {
                     Long careId = careIds.get(v.getAsLong("care_id"));
                     if (careId == null) continue;

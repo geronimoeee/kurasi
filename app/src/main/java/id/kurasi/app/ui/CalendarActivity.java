@@ -47,6 +47,9 @@ public class CalendarActivity extends ScrollScreenActivity {
             case TRADE: return Neo.CYAN;
             case LOAN_DUE: return Neo.ORANGE;
             case WARRANTY: return Neo.SKY;
+            case EXPIRY: return Neo.ACCENT;
+            // hijau toska, beda dari jingga tempo pinjam milik sendiri
+            case BORROW_DUE: return 0xFF5FB7B0;
             default: return Neo.LAVENDER;
         }
     }
@@ -63,7 +66,7 @@ public class CalendarActivity extends ScrollScreenActivity {
         }
         Repo repo = Repo.get(this);
         List<Event> events = CalendarEvents.forMonth(year, month0, repo.items(0, null, null), repo.activeLoans(),
-                repo.allCare(), tz);
+                repo.allCare(), repo.borrowed(true), tz);
 
         // nama bulan di barisnya sendiri, tombol pindah bulan di bawahnya, supaya tidak terpotong di layar sempit
         TextView title = new TextView(this, null, 0, R.style.Neo_Display);
@@ -212,6 +215,8 @@ public class CalendarActivity extends ScrollScreenActivity {
         row.addView(info, il);
         if (e.itemId > 0) {
             row.setOnClickListener(v -> startActivity(new Intent(this, CardActivity.class).putExtra("id", e.itemId)));
+        } else if (e.kind == Kind.BORROW_DUE) {
+            row.setOnClickListener(v -> startActivity(new Intent(this, BorrowedActivity.class)));
         }
         return row;
     }

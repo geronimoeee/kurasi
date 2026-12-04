@@ -342,6 +342,8 @@ public class StatsFragment extends ScreenFragment implements Refreshable {
             cal.add(Calendar.MONTH, 1);
         }
         content.addView(chart, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(138)));
+        content.addView(Ui.button(ctx(), "Belanja dan jual per tahun", 1,
+                v -> startActivity(new Intent(ctx(), SpendingActivity.class))), Ui.fullWidth(ctx(), 52, 12));
     }
 
     private void buildCounters() {

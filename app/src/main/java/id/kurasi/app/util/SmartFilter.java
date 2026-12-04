@@ -5,7 +5,8 @@ package id.kurasi.app.util;
  * yang disimpan dengan nama. Disimpan sebagai satu baris teks supaya mudah ikut dicadangkan.
  */
 public final class SmartFilter {
-    private static final String VERSION = "1";
+    /** Versi 2 menambah tag; teks versi 1 tetap bisa dibaca. */
+    private static final String VERSION = "2";
 
     public long collection;
     /** 0 = semua, selain itu urutan Rarity + 1. */
@@ -34,16 +35,18 @@ public final class SmartFilter {
     public String encode() {
         return VERSION + "|" + collection + "|" + tier + "|" + status + "|" + sort + "|" + advanced.condition
                 + "|" + advanced.minPrice + "|" + advanced.maxPrice + "|" + (advanced.withPhoto ? 1 : 0)
-                + "|" + (advanced.underWarranty ? 1 : 0) + "|" + query;
+                + "|" + (advanced.underWarranty ? 1 : 0) + "|" + advanced.tag + "|" + query;
     }
 
     /** Kebalikan encode(). Teks rusak menghasilkan saringan kosong, bukan galat. */
     public static SmartFilter decode(String spec) {
         SmartFilter f = new SmartFilter();
         if (spec == null) return f;
-        // kata pencarian di bagian akhir boleh berisi "|"
-        String[] p = spec.split("\\|", 11);
-        if (p.length < 11 || !VERSION.equals(p[0])) return f;
+        // versi 1 belum punya tag; kata pencarian di bagian akhir boleh berisi "|"
+        boolean v1 = spec.startsWith("1|");
+        int parts = v1 ? 11 : 12;
+        String[] p = spec.split("\\|", parts);
+        if (p.length < parts || !(v1 || VERSION.equals(p[0]))) return f;
         try {
             f.collection = Long.parseLong(p[1]);
             f.tier = Integer.parseInt(p[2]);
@@ -54,7 +57,12 @@ public final class SmartFilter {
             f.advanced.maxPrice = Long.parseLong(p[7]);
             f.advanced.withPhoto = "1".equals(p[8]);
             f.advanced.underWarranty = "1".equals(p[9]);
-            f.query = p[10];
+            if (v1) {
+                f.query = p[10];
+            } else {
+                f.advanced.tag = Tags.clean(p[10]);
+                f.query = p[11];
+            }
         } catch (NumberFormatException e) {
             return new SmartFilter();
         }

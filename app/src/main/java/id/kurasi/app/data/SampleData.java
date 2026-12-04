@@ -145,6 +145,7 @@ public final class SampleData {
         List<SetDef> sets = repo.sets();
         for (SetDef s : sets) repo.deleteSet(s.id);
         for (id.kurasi.app.data.Models.Smart s : repo.smartFilters()) repo.deleteSmartFilter(s.id);
+        repo.clearBorrowed();
         Prefs.clearAudit(c);
     }
 

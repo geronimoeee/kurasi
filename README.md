@@ -66,10 +66,10 @@ Diambil dari emulator dengan data contoh.
 | Wishlist | Barang incaran dengan target harga. Notifikasi saat harga di bawah target. Daftarnya bisa dibagikan sebagai teks. |
 | Pencapaian | Level kolektor (XP), lencana, dan progres set (misalnya satu seri buku). |
 | Nilai, nota, garansi | Riwayat nilai item, foto nota, dan hitung mundur garansi dengan pengingat. |
-| Pengingat | Pinjaman jatuh tempo, garansi hampir habis, hari jadi barang, jadwal perawatan, batas pengeluaran bulanan, dan cadangan data (WorkManager, harian). |
+| Pengingat | Pinjaman jatuh tempo, barang teman, garansi hampir habis, kedaluwarsa, sinyal jual, hari jadi barang, jadwal perawatan, batas pengeluaran bulanan, dan cadangan data (WorkManager, harian). |
 | Keamanan | Kunci PIN 4 angka dan sidik jari atau wajah. Tombol mata menyamarkan angka rupiah di layar, widget, dan gambar yang dibagikan. |
 | Cadangan | Cadangan dan pemulihan ZIP (data beserta foto; cadangan JSON lama tetap bisa dipulihkan). Cadangan otomatis mingguan ke folder pilihan, menyimpan 3 yang terbaru. |
-| Ekspor | Laporan koleksi PDF (dengan atau tanpa nilai rupiah) dan CSV. |
+| Ekspor dan impor | Laporan koleksi PDF (dengan atau tanpa nilai rupiah), ekspor CSV, dan impor CSV. |
 | Layar utama | Widget total nilai koleksi, dan pintasan Scan QR serta Tambah item saat ikon aplikasi ditekan lama. |
 | Data contoh | Isi contoh untuk demo semua fitur. |
 | Hapus latar foto | Benda di foto sampul dipisahkan dari latarnya (ML Kit Subject Segmentation), lalu tampil di kartu dengan latar studio sewarna fotonya. Foto asli bisa dikembalikan selama form masih terbuka. |
@@ -97,15 +97,25 @@ Diambil dari emulator dengan data contoh.
 | Cek dobel lewat barcode | Simpan barcode atau ISBN kemasan. Memindai barcode di toko langsung menunjukkan apakah barangnya sudah ada di koleksi atau wishlist, tanpa internet. |
 | Tabungan wishlist | Catat tabungan untuk tiap barang incaran, dengan kemajuan menuju harga target. |
 | Daftar siap tukar | Tandai barang yang boleh ditukar, lalu kirim daftarnya ke teman bersama wishlist. |
-| Kalender koleksi | Pembelian, penjualan, tukar, tempo pinjam, garansi habis, dan jadwal rawat dalam satu kalender bulanan. |
+| Kalender koleksi | Pembelian, penjualan, tukar, tempo pinjam, barang teman, garansi habis, kedaluwarsa, dan jadwal rawat dalam satu kalender bulanan. |
 | Pengingat foto perkembangan | Pilih diingatkan memotret lagi tiap minggu sampai tiap 3 bulan sejak foto terakhir. |
 | Widget perawatan | Widget layar utama berisi jadwal perawatan yang sudah waktunya. |
 | Catatan kerusakan | Keterangan dan foto bukti kerusakan; kondisi barang bisa ikut diturunkan sehingga skornya menyesuaikan. |
+| Peringatan batas belanja | Saat mengisi harga, form menunjukkan sisa batas bulan ini. Kalau barang baru membuat belanja melewati batas, Kurasi bertanya dulu sebelum menyimpan. |
+| Barang terkait | Hubungkan barang yang saling melengkapi, misalnya kamera dengan lensanya. Hubungannya dua arah dan tampil di kedua kartu. |
+| Kedaluwarsa | Tanggal kedaluwarsa untuk barang habis pakai (film, parfum, tinta), dengan pengingat 30 hari, 7 hari, dan pada harinya, serta tampil di kalender. |
+| Sinyal jual | Notifikasi saat nilai barang naik 25%, 50%, 100%, atau 200% dari harga belinya. Ambangnya dipilih di Pengaturan. |
+| Pinjam dari teman | Catatan barang teman yang sedang kamu pinjam, dengan tenggat, pengingat, riwayat yang sudah dikembalikan, dan tampil di kalender. |
+| Asal hadiah | Catat barang hadiah dari siapa dan untuk acara apa, lalu kirim pesan terima kasih yang sudah disiapkan. Hadiah yang belum dibalas muncul di daftar perhatian. |
+| Tag bebas | Tag sendiri di tiap barang (misalnya langka, mau dijual), disarankan dari tag yang sudah ada, bisa dicari dan disaring di Binder serta disimpan di koleksi pintar. |
+| Impor CSV | Tambah banyak barang dari Excel atau Google Sheets. Cukup ada kolom nama; koma, titik koma, berbagai format tanggal, dan hasil Ekspor CSV Kurasi sendiri dikenali. Nama yang sudah ada bisa dilewati. |
+| Tambah banyak | Pilih sampai 30 foto dari galeri, isi nama dan harga singkat, lalu semuanya jadi kartu sekaligus. |
+| Belanja per tahun | Grafik belanja dan hasil jual tiap bulan dalam setahun, bulan paling boros, dan belanja per koleksi. |
 
 ## Teknologi
 
 - Java 17, XML View (tanpa Compose), Material 3 sebagai dasar, gaya neobrutalism dibuat sendiri (drawable XML + Canvas)
-- SQLite (`SQLiteOpenHelper`), 16 tabel dengan relasi `ON DELETE CASCADE`, skema versi 8
+- SQLite (`SQLiteOpenHelper`), 18 tabel dengan relasi `ON DELETE CASCADE`, skema versi 9
 - ZXing (`core` untuk membuat QR, `zxing-android-embedded` untuk memindai)
 - WorkManager untuk pengingat harian, BiometricPrompt untuk kunci, MediaRecorder dan MediaPlayer untuk cerita barang
 - ML Kit lewat Google Play services (Subject Segmentation dan Text Recognition), model diunduh sekali dan berjalan di HP
@@ -117,15 +127,17 @@ Diambil dari emulator dengan data contoh.
 app/src/main/java/id/kurasi/app/
   data/    Models, Db (skema), Repo (semua query), Templates, SampleData, TrashBin, SharedCard
   ui/      Activity per layar, Dock, NeoSheet, LoanSheet, ReceiptSheet, TimelineSheet, Undo, Lock,
-           SignatureSheet, SaleAdSheet, ReceiptFill, CareSheet, StorySheet, CardQrSheet, DamageSheet
+           SignatureSheet, SaleAdSheet, ReceiptFill, CareSheet, StorySheet, CardQrSheet, DamageSheet, LinkSheet,
+           CsvImportSheet
   ui/view/ CardRenderer (kartu di Canvas), CardView, ValueChartView, DonutView, ZoomImageView, GlassDock,
-           CropView, SignatureView, RevealBurst, PhotoFit, PhotoTone
+           CropView, SignatureView, RevealBurst, PhotoFit, PhotoTone, SpendChartView
   util/    Rarity (rumus skor), Analytics, Sales, Recap, Warranty, Timeline, ItemFilter, LoanReceipt,
            QrUtil, LabelPdf, ReportPdf, CertificatePdf, StatsCard, RecapCard, ReceiptCard, CsvExport,
            Backup, AutoBackup, ImageStore, Fmt, Neo, Prefs, Vision (ML Kit), ReceiptReader, PhotoColor,
            Duel, SaleAd, AdCollage, CollageCard, Anniversary, AnniversaryCard, SmartFilter, CareDue,
            CardCode, PriceGuess, Frames, SaleList, SaleCatalog, ProgressCompare, Span, Barcodes,
-           Usage, Savings, TradeText, Damages, CalendarEvents, LocationLabel
+           Usage, Savings, TradeText, Damages, CalendarEvents, LocationLabel,
+           Tags, Expiry, SellSignal, Budget, GiftText, CsvImport
   notify/  Notifier, ReminderWorker
   widget/  KurasiWidget, CareWidget
 docs/      Activity diagram, naskah video, dan catatan rancangan
@@ -139,7 +151,8 @@ field_defs(_id, collection_id, name, type, options, position)
 items(_id, collection_id, code, name, photo, price, value, condition, acquired_at, status,
       target_price, note, score, set_id, store, receipt_photo, warranty_until, created_at,
       sold_price, tier_override, sold_at, favorite, signature, location, story_audio,
-      trade_with, trade_from, barcode, tradeable, saved, progress_every)
+      trade_with, trade_from, barcode, tradeable, saved, progress_every, expires_at, gift_from, gift_note,
+      gift_thanked, tags)
 item_values(item_id, field_id, value)        -- nilai field dinamis tiap item
 value_history(_id, item_id, value, at)
 loans(_id, item_id, borrower, loaned_at, due_at, returned_at)
@@ -153,6 +166,8 @@ progress_photos(_id, item_id, path, taken_at, note)                           --
 care_log(_id, care_id, item_id, done_at, note)                                -- riwayat perawatan
 usage_log(_id, item_id, used_at)                                              -- catatan pemakaian
 damage_notes(_id, item_id, at, note, photo, condition)                        -- catatan kerusakan
+item_links(item_id, other_id)                                                 -- barang terkait, disimpan dua arah
+borrowed_items(_id, name, owner, borrowed_at, due_at, returned_at, note)      -- barang teman yang dipinjam
 ```
 
 ## Cara build
@@ -176,8 +191,8 @@ Untuk mencoba semua fitur, buka Menu, Pengaturan, lalu Muat data contoh.
 
 ## Catatan versi data
 
-Cadangan dari versi ini (skema 8) tidak bisa dipulihkan di aplikasi dengan skema lama, tetapi cadangan lama bisa
-dipulihkan di versi ini. Memasang APK lama di atas data skema 8 membuat aplikasi tidak bisa dibuka.
+Cadangan dari versi ini (skema 9) tidak bisa dipulihkan di aplikasi dengan skema lama, tetapi cadangan lama bisa
+dipulihkan di versi ini. Memasang APK lama di atas data skema 9 membuat aplikasi tidak bisa dibuka.
 
 ## Hak cipta
 

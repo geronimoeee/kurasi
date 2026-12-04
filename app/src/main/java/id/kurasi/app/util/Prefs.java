@@ -49,6 +49,15 @@ public final class Prefs {
         sp(c).edit().putLong("limit", v).apply();
     }
 
+    /** Ambang sinyal jual dalam persen kenaikan nilai, 0 = mati (lihat SellSignal). */
+    public static int sellSignal(Context c) {
+        return sp(c).getInt("sell_signal", SellSignal.DEFAULT);
+    }
+
+    public static void setSellSignal(Context c, int pct) {
+        sp(c).edit().putInt("sell_signal", Math.max(0, pct)).apply();
+    }
+
     public static boolean notificationsOn(Context c) {
         return sp(c).getBoolean("notif", true);
     }

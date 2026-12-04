@@ -56,6 +56,11 @@ public class SettingsActivity extends ScrollScreenActivity {
                 if (uri != null) previewRestore(uri);
             });
 
+    private final ActivityResultLauncher<String[]> openCsv = registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(), uri -> {
+                if (uri != null) CsvImportSheet.open(this, uri);
+            });
+
     private final ActivityResultLauncher<Uri> pickBackupFolder = registerForActivityResult(
             new ActivityResultContracts.OpenDocumentTree(), uri -> {
                 if (uri != null) useBackupFolder(uri);
@@ -97,7 +102,7 @@ public class SettingsActivity extends ScrollScreenActivity {
         // ---- Pengingat
         content.addView(Ui.label(this, "Pengingat"));
         content.addView(toggle("Notifikasi pengingat",
-                "Jatuh tempo pinjaman, garansi hampir habis, hari jadi barang, jadwal perawatan, foto perkembangan, batas pengeluaran bulanan, dan cadangan data.",
+                "Jatuh tempo pinjaman, barang teman, garansi, kedaluwarsa, hari jadi barang, perawatan, foto perkembangan, sinyal jual, batas pengeluaran, dan cadangan data.",
                 Prefs.notificationsOn(this), on -> {
                     Prefs.setNotificationsOn(this, on);
                     if (on && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this,
@@ -107,6 +112,19 @@ public class SettingsActivity extends ScrollScreenActivity {
                         rebuild();
                     }
                 }));
+        int sell = Prefs.sellSignal(this);
+        content.addView(action("Sinyal jual: " + id.kurasi.app.util.SellSignal.label(sell).toLowerCase(java.util.Locale.ROOT),
+                "Diberi tahu saat nilai barang sudah naik sejauh ini dari harga belinya.", () -> {
+                    NeoSheet s = new NeoSheet(this, "Sinyal jual");
+                    for (int pct : id.kurasi.app.util.SellSignal.CHOICES) {
+                        s.addButton((pct == sell ? "• " : "") + id.kurasi.app.util.SellSignal.label(pct),
+                                pct == sell ? 0 : 1, () -> {
+                                    Prefs.setSellSignal(this, pct);
+                                    rebuild();
+                                });
+                    }
+                    s.show();
+                }), wrapTop(10));
         content.addView(action("Cek pengingat sekarang", "Jalankan pemeriksaan tanpa menunggu jadwal harian.", () -> {
             ReminderWorker.runNow(this);
             toast("Pemeriksaan dijalankan");
@@ -143,6 +161,9 @@ public class SettingsActivity extends ScrollScreenActivity {
                 "Daftar barang yang dimiliki beserta foto, nilai, dan garansi. Cocok untuk arsip atau bukti kepemilikan.",
                 this::reportSheet));
         content.addView(action("Ekspor ke CSV", "Buka di Excel atau Google Sheets.", this::exportCsv), wrapTop(10));
+        content.addView(action("Impor dari CSV", "Tambah banyak barang dari Excel atau Google Sheets. Cukup ada kolom nama.",
+                () -> openCsv.launch(new String[]{"text/csv", "text/comma-separated-values", "text/plain",
+                        "application/vnd.ms-excel", "*/*"})), wrapTop(10));
         long backupAt = Prefs.lastBackup(this);
         content.addView(action("Cadangkan data (ZIP)", "Simpan seluruh koleksi beserta fotonya. Bisa dipulihkan di HP lain. "
                         + (backupAt > 0 ? "Cadangan terakhir " + Fmt.date(backupAt) + "." : "Belum pernah dicadangkan."),

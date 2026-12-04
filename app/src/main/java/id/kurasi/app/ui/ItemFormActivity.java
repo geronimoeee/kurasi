@@ -51,10 +51,13 @@ import id.kurasi.app.ui.view.CardRenderer;
 import id.kurasi.app.ui.view.CardView;
 import id.kurasi.app.ui.view.FlowLayout;
 import id.kurasi.app.ui.view.PhotoFit;
+import id.kurasi.app.util.Budget;
 import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.ImageStore;
 import id.kurasi.app.util.Neo;
+import id.kurasi.app.util.Prefs;
 import id.kurasi.app.util.Rarity;
+import id.kurasi.app.util.Tags;
 import id.kurasi.app.widget.KurasiWidget;
 
 /** Form tambah/ubah item. Kartu di atas ikut berubah secara langsung saat diisi. */
@@ -67,7 +70,15 @@ public class ItemFormActivity extends BaseActivity {
     private LinearLayout form, tierBar;
     private CardView preview;
     private TextView tierCaption;
-    private EditText etName, etPrice, etTarget, etNote, etSold, etLocation, etTradeWith, etTradeFrom, etBarcode;
+    private EditText etName, etPrice, etTarget, etNote, etSold, etLocation, etTradeWith, etTradeFrom, etBarcode,
+            etGiftFrom, etGiftNote, etTags;
+    /** Isi item di database saat layar dibuka; null untuk item baru. */
+    private Item savedItem;
+    /** Sisa batas belanja bulan ini, ikut berubah saat harga diketik. */
+    private TextView budgetHint;
+    private long budgetUsed;
+    /** Sudah memilih Tetap simpan walau melewati batas belanja. */
+    private boolean budgetConfirmed;
     /** Barang terjual yang dilepas dengan cara ditukar. */
     private boolean trading;
     private ImageView thumb;
@@ -197,6 +208,7 @@ public class ItemFormActivity extends BaseActivity {
         findViewById(R.id.btnSave).setOnClickListener(v -> save());
         valueFollowsPrice = !editing || repo.valueFollowsPrice(item.id);
         Item saved = editing ? repo.item(item.id) : null;
+        savedItem = saved;
         wasWishlist = saved != null && Models.S_WISHLIST.equals(saved.status);
         wasLoaned = saved != null && saved.loaned;
         savedStatus = saved == null ? null : saved.status;
@@ -229,7 +241,8 @@ public class ItemFormActivity extends BaseActivity {
                 + "|" + item.acquiredAt + "|" + item.soldPrice + "|" + item.tierOverride
                 + "|" + new java.util.TreeMap<>(item.values) + "|" + item.soldAt + "|" + item.morePhotos
                 + "|" + item.receiptPhoto + "|" + item.store + "|" + item.location + "|" + trading
-                + "|" + item.tradeWith + "|" + item.tradeFrom + "|" + item.barcode;
+                + "|" + item.tradeWith + "|" + item.tradeFrom + "|" + item.barcode + "|" + item.expiresAt
+                + "|" + item.giftFrom + "|" + item.giftNote + "|" + item.tags;
     }
 
     private boolean isDirty() {
@@ -271,6 +284,8 @@ public class ItemFormActivity extends BaseActivity {
         form.removeAllViews();
         getters.clear();
         etName = etPrice = etTarget = etNote = etSold = etLocation = etTradeWith = etTradeFrom = etBarcode = null;
+        etGiftFrom = etGiftNote = etTags = null;
+        budgetHint = null;
         Collection cur = current();
         boolean wish = Models.S_WISHLIST.equals(item.status);
 
@@ -374,6 +389,13 @@ public class ItemFormActivity extends BaseActivity {
         etPrice = input("Rp 0", item.price == 0 ? "" : String.format(new java.util.Locale("id", "ID"), "%,d", item.price),
                 InputType.TYPE_CLASS_NUMBER);
         etPrice.addTextChangedListener(new MoneyWatcher(etPrice, this::updatePreview));
+        if (!wish && Prefs.monthlyLimit(this) > 0) {
+            budgetUsed = repo.spendThisMonth();
+            budgetHint = new TextView(this, null, 0, R.style.Neo_Label);
+            budgetHint.setTextSize(10);
+            form.addView(budgetHint, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         if (!wish) {
             boolean hasReceipt = item.receiptPhoto != null && !item.receiptPhoto.isEmpty();
             form.addView(Ui.button(this, hasReceipt ? "Baca ulang foto nota" : "Isi dari foto nota", 1,
@@ -442,6 +464,14 @@ public class ItemFormActivity extends BaseActivity {
                 item.acquiredAt = ms;
                 updatePreview();
             }));
+
+            // Hadiah dari teman atau keluarga, supaya ingat siapa yang memberi dan bisa berterima kasih
+            form.addView(Ui.label(this, "Hadiah dari (kosongkan kalau beli sendiri)"));
+            etGiftFrom = input("Misalnya Kakak", item.giftFrom,
+                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+            form.addView(Ui.label(this, "Acara hadiah (opsional)"));
+            etGiftNote = input("Misalnya Ulang tahun ke-22", item.giftNote,
+                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         }
 
         // Set
@@ -461,6 +491,25 @@ public class ItemFormActivity extends BaseActivity {
         // Lokasi simpan, hanya untuk barang yang ada di tangan
         if (Models.S_OWNED.equals(item.status)) addLocation();
 
+        // Kedaluwarsa untuk barang habis pakai: roll film, baterai, pupuk, tinta
+        if (Models.S_OWNED.equals(item.status)) {
+            form.addView(Ui.label(this, "Tanggal kedaluwarsa (opsional, untuk barang habis pakai)"));
+            form.addView(dateButton(item.expiresAt, false, ms -> {
+                syncFromViews();
+                item.expiresAt = ms;
+                buildForm();
+            }));
+            if (item.expiresAt > 0) {
+                FlowLayout clear = new FlowLayout(this);
+                clear.addView(Ui.chip(this, "Hapus tanggal kedaluwarsa", false, v -> {
+                    syncFromViews();
+                    item.expiresAt = 0;
+                    buildForm();
+                }));
+                form.addView(clear);
+            }
+        }
+
         // Field dinamis koleksi
         for (FieldDef f : cur.fields) addDynamicField(f);
 
@@ -468,6 +517,12 @@ public class ItemFormActivity extends BaseActivity {
         form.addView(Ui.label(this, "Barcode atau ISBN (opsional)"));
         etBarcode = input("Angka di bawah garis barcode", item.barcode,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+
+        // Tag bebas, untuk mengelompokkan lintas koleksi
+        form.addView(Ui.label(this, "Tag (pisahkan dengan koma)"));
+        etTags = input("Misalnya langka, edisi terbatas", item.tags,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        addTagSuggestions();
 
         // Catatan
         form.addView(Ui.label(this, "Catatan"));
@@ -627,6 +682,9 @@ public class ItemFormActivity extends BaseActivity {
         if (etTradeWith != null) item.tradeWith = etTradeWith.getText().toString().trim();
         if (etTradeFrom != null) item.tradeFrom = etTradeFrom.getText().toString().trim();
         if (etBarcode != null) item.barcode = etBarcode.getText().toString().trim();
+        if (etGiftFrom != null) item.giftFrom = etGiftFrom.getText().toString().trim();
+        if (etGiftNote != null) item.giftNote = etGiftNote.getText().toString().trim();
+        if (etTags != null) item.tags = etTags.getText().toString().trim();
         // dijual biasa: catatan tukarnya dikosongkan. Harga jual yang sudah diketik tetap disimpan di sini
         // supaya kembali saat pilihan diganti lagi ke Dijual; Repo yang membuangnya untuk barang ditukar.
         if (!trading) {
@@ -648,6 +706,7 @@ public class ItemFormActivity extends BaseActivity {
         CardRenderer.Data d = CardRenderer.Data.from(this, item, cur);
         item.code = codeBackup;
         preview.setData(d);
+        updateBudgetHint();
 
         Rarity tier = Rarity.of(item.score);
         tierBar.removeAllViews();
@@ -700,6 +759,24 @@ public class ItemFormActivity extends BaseActivity {
             return;
         }
 
+        // belanja bulan ini melewati batas: tanyakan sekali, lalu lanjut ke pemeriksaan berikutnya
+        if (!budgetConfirmed && budgetOver() != null) {
+            long[] b = budgetOver();
+            boolean hidden = Prefs.hideValue(this);
+            TextView info = new TextView(this, null, 0, R.style.Neo_Body);
+            info.setText(hidden ? "Barang ini membuat belanja bulan ini melewati batas yang kamu atur."
+                    : "Belanja bulan ini jadi " + Fmt.rp(b[0] + b[2]) + ", melewati batas " + Fmt.rp(b[1])
+                    + " sebesar " + Fmt.rp(b[0] + b[2] - b[1]) + ".");
+            info.setTextSize(14);
+            NeoSheet sheet = new NeoSheet(this, "Melewati batas bulan ini");
+            sheet.body().addView(info);
+            sheet.addButton("Tetap simpan", 0, () -> {
+                budgetConfirmed = true;
+                save();
+            }).addButton("Kembali mengisi", 1, null).show();
+            return;
+        }
+
         // salinan memang bernama sama, jadi tidak perlu ditanyakan
         Item twin = !editing && !getIntent().hasExtra(EXTRA_COPY) ? repo.sameName(item.collectionId, item.name) : null;
         if (twin != null) {
@@ -716,6 +793,55 @@ public class ItemFormActivity extends BaseActivity {
             return;
         }
         store();
+    }
+
+    /** {belanja bulan ini, batas, tambahan dari barang ini} kalau menyimpan membuatnya melewati batas; selain itu null. */
+    private long[] budgetOver() {
+        long limit = Prefs.monthlyLimit(this);
+        if (limit <= 0) return null;
+        long now = System.currentTimeMillis();
+        java.util.TimeZone tz = java.util.TimeZone.getDefault();
+        long added = Budget.added(savedItem, item, now, tz);
+        long used = repo.spendThisMonth();
+        return Budget.over(used, limit, added) ? new long[]{used, limit, added} : null;
+    }
+
+    private void updateBudgetHint() {
+        if (budgetHint == null) return;
+        long limit = Prefs.monthlyLimit(this);
+        long added = Budget.added(savedItem, item, System.currentTimeMillis(), java.util.TimeZone.getDefault());
+        long left = limit - budgetUsed - added;
+        if (Prefs.hideValue(this)) {
+            budgetHint.setText(left >= 0 ? "MASIH DI DALAM BATAS BELANJA BULAN INI" : "MELEWATI BATAS BELANJA BULAN INI");
+        } else if (left >= 0) {
+            budgetHint.setText(("Sisa batas bulan ini " + Fmt.rpJt(left) + (added > 0 ? " setelah barang ini" : ""))
+                    .toUpperCase(java.util.Locale.ROOT));
+        } else {
+            budgetHint.setText(("Melewati batas bulan ini " + Fmt.rpJt(-left)).toUpperCase(java.util.Locale.ROOT));
+        }
+        budgetHint.setTextColor(left >= 0 ? Neo.MUTED : Neo.INK);
+    }
+
+    /** Tag yang pernah dipakai di barang lain, tinggal diketuk untuk ditambahkan. */
+    private void addTagSuggestions() {
+        List<String> all = repo.allTags();
+        List<String> mine = Tags.list(item.tags);
+        FlowLayout row = new FlowLayout(this);
+        int shown = 0;
+        for (String t : all) {
+            if (mine.contains(t) || shown >= 15) continue;
+            TextView chip = Ui.chip(this, "#" + t, false, null);
+            chip.setOnClickListener(v -> {
+                if (etTags == null) return;
+                String next = Tags.add(etTags.getText().toString(), t);
+                etTags.setText(next);
+                etTags.setSelection(next.length());
+                row.removeView(chip);
+            });
+            row.addView(chip);
+            shown++;
+        }
+        if (shown > 0) form.addView(row);
     }
 
     private void store() {
