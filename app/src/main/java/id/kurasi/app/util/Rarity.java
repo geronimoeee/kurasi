@@ -42,6 +42,11 @@ public enum Rarity {
         return r;
     }
 
+    /** Skor ditambah [bonus] dari kelengkapan barang (lihat Extras.bonus), paling tinggi 100. */
+    public static int score(long value, String condition, long acquiredAt, int bonus) {
+        return Math.min(100, score(value, condition, acquiredAt) + Math.max(0, bonus));
+    }
+
     public static int score(long value, String condition, long acquiredAt) {
         // Nilai: Rp 50 rb -> 0, Rp 2,5 jt -> 100 (skala logaritmik)
         double priceScore = 0;

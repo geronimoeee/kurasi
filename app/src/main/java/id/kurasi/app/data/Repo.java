@@ -77,6 +77,8 @@ public final class Repo {
         col.prefix = c.getString(c.getColumnIndexOrThrow("prefix"));
         col.position = c.getInt(c.getColumnIndexOrThrow("position"));
         col.frame = c.getString(c.getColumnIndexOrThrow("frame"));
+        col.depreciation = c.getInt(c.getColumnIndexOrThrow("depreciation"));
+        col.maxItems = c.getInt(c.getColumnIndexOrThrow("max_items"));
         return col;
     }
 
@@ -109,6 +111,8 @@ public final class Repo {
             v.put("template", col.template);
             v.put("prefix", col.prefix == null || col.prefix.isEmpty() ? "ITM" : col.prefix);
             v.put("frame", col.frame == null ? "" : col.frame);
+            v.put("depreciation", Math.max(0, Math.min(99, col.depreciation)));
+            v.put("max_items", Math.max(0, col.maxItems));
             if (col.id == 0) {
                 v.put("position", countRows("collections"));
                 col.id = d.insertOrThrow("collections", null, v);
@@ -285,7 +289,8 @@ public final class Repo {
         final int id, collectionId, code, name, photo, price, value, condition, acquiredAt, status, targetPrice,
                 note, score, setId, store, receiptPhoto, warrantyUntil, createdAt, soldPrice, tierOverride, soldAt,
                 favorite, signature, location, storyAudio, tradeWith, tradeFrom, barcode, tradeable, saved, progressEvery,
-                expiresAt, giftFrom, giftNote, giftThanked, tags, collectionName, collectionColor,
+                expiresAt, giftFrom, giftNote, giftThanked, tags, onOrder, deposit, payDue, arriveEta, extras,
+                waitUntil, heir, heirNote, collectionName, collectionColor,
                 collectionFrame, loaned;
 
         ItemColumns(Cursor c) {
@@ -325,6 +330,14 @@ public final class Repo {
             giftNote = c.getColumnIndexOrThrow("gift_note");
             giftThanked = c.getColumnIndexOrThrow("gift_thanked");
             tags = c.getColumnIndexOrThrow("tags");
+            onOrder = c.getColumnIndexOrThrow("on_order");
+            deposit = c.getColumnIndexOrThrow("deposit");
+            payDue = c.getColumnIndexOrThrow("pay_due");
+            arriveEta = c.getColumnIndexOrThrow("arrive_eta");
+            extras = c.getColumnIndexOrThrow("extras");
+            waitUntil = c.getColumnIndexOrThrow("wait_until");
+            heir = c.getColumnIndexOrThrow("heir");
+            heirNote = c.getColumnIndexOrThrow("heir_note");
             collectionFrame = c.getColumnIndexOrThrow("cframe");
             collectionName = c.getColumnIndexOrThrow("cname");
             collectionColor = c.getColumnIndexOrThrow("ccolor");
@@ -370,6 +383,14 @@ public final class Repo {
         it.giftNote = c.getString(k.giftNote);
         it.giftThanked = c.getInt(k.giftThanked) != 0;
         it.tags = c.getString(k.tags);
+        it.onOrder = c.getInt(k.onOrder) != 0;
+        it.deposit = c.getLong(k.deposit);
+        it.payDue = c.getLong(k.payDue);
+        it.arriveEta = c.getLong(k.arriveEta);
+        it.extras = c.getString(k.extras);
+        it.waitUntil = c.getLong(k.waitUntil);
+        it.heir = c.getString(k.heir);
+        it.heirNote = c.getString(k.heirNote);
         it.collectionFrame = c.getString(k.collectionFrame);
         it.collectionName = c.getString(k.collectionName);
         it.collectionColor = id.kurasi.app.util.Neo.soften(c.getInt(k.collectionColor));
@@ -385,7 +406,9 @@ public final class Repo {
             // dibaca sebelum baris lama ditimpa
             boolean follows = it.id != 0 && valueFollowsPrice(it.id);
             if (Models.S_WISHLIST.equals(it.status) || follows || it.value <= 0) it.value = it.price;
-            it.score = Rarity.withOverride(Rarity.score(it.value, it.condition, it.acquiredAt), it.tierOverride);
+            it.extras = id.kurasi.app.util.Extras.normalize(it.extras);
+            it.score = Rarity.withOverride(Rarity.score(it.value, it.condition, it.acquiredAt,
+                    id.kurasi.app.util.Extras.bonus(it.extras)), it.tierOverride);
             // harga jual hanya disimpan untuk item yang berstatus Terjual
             if (!Models.S_SOLD.equals(it.status)) it.soldPrice = 0;
             // catatan tukar juga hanya untuk barang yang sudah dilepas; barang hasil tukar tidak punya harga jual
@@ -408,6 +431,27 @@ public final class Repo {
             it.giftNote = it.giftFrom.isEmpty() || it.giftNote == null ? "" : it.giftNote.trim();
             if (it.giftFrom.isEmpty()) it.giftThanked = false;
             it.expiresAt = Math.max(0, it.expiresAt);
+            // pesanan hanya untuk barang yang sudah dibeli; masa tunggu hanya untuk barang incaran
+            if (!Models.S_OWNED.equals(it.status)) {
+                it.onOrder = false;
+            }
+            if (!it.onOrder) {
+                it.deposit = 0;
+                it.payDue = 0;
+                it.arriveEta = 0;
+            }
+            it.deposit = id.kurasi.app.util.PreOrder.clampDeposit(it.price, it.deposit);
+            it.payDue = Math.max(0, it.payDue);
+            it.arriveEta = Math.max(0, it.arriveEta);
+            if (!Models.S_WISHLIST.equals(it.status)) it.waitUntil = 0;
+            it.waitUntil = Math.max(0, it.waitUntil);
+            // barang yang sudah dilepas tidak diwariskan lagi
+            if (Models.S_OWNED.equals(it.status)) {
+                it.heir = it.heir == null ? "" : it.heir.trim();
+            } else {
+                it.heir = "";
+            }
+            it.heirNote = it.heir.isEmpty() || it.heirNote == null ? "" : it.heirNote.trim();
             it.soldAt = SoldDate.resolve(it.status, it.id == 0 ? null : statusOf(d, it.id), it.soldAt,
                     System.currentTimeMillis());
 
@@ -445,6 +489,14 @@ public final class Repo {
             v.put("gift_note", it.giftNote);
             v.put("gift_thanked", it.giftThanked ? 1 : 0);
             v.put("tags", it.tags);
+            v.put("on_order", it.onOrder ? 1 : 0);
+            v.put("deposit", it.deposit);
+            v.put("pay_due", it.payDue);
+            v.put("arrive_eta", it.arriveEta);
+            v.put("extras", it.extras);
+            v.put("wait_until", it.waitUntil);
+            v.put("heir", it.heir);
+            v.put("heir_note", it.heirNote);
 
             if (it.id == 0) {
                 it.code = CodeBook.next(d, prefixOfCollection(it.collectionId));
@@ -518,6 +570,12 @@ public final class Repo {
         }
     }
 
+    private boolean isOnOrder(SQLiteDatabase d, long itemId) {
+        try (Cursor c = d.rawQuery("SELECT on_order FROM items WHERE _id=?", new String[]{"" + itemId})) {
+            return c.moveToFirst() && c.getInt(0) != 0;
+        }
+    }
+
     private String statusOf(SQLiteDatabase d, long itemId) {
         try (Cursor c = d.rawQuery("SELECT status FROM items WHERE _id=?", new String[]{"" + itemId})) {
             return c.moveToFirst() ? c.getString(0) : null;
@@ -576,8 +634,13 @@ public final class Repo {
 
     /** Item lain bernama sama di koleksi ini (huruf besar kecil diabaikan), null kalau tidak ada. */
     public Item sameName(long collectionId, String name) {
-        for (Item it : items(collectionId, null, null)) {
-            if (it.name.trim().equalsIgnoreCase(name.trim())) return it;
+        String wanted = name == null ? "" : name.trim();
+        // hanya id dan nama yang dibaca, supaya impor CSV ribuan baris tidak memuat seluruh barang tiap kali
+        try (Cursor c = r().rawQuery("SELECT _id, name FROM items WHERE collection_id=? ORDER BY _id",
+                new String[]{"" + collectionId})) {
+            while (c.moveToNext()) {
+                if (c.getString(1).trim().equalsIgnoreCase(wanted)) return item(c.getLong(0));
+            }
         }
         return null;
     }
@@ -856,6 +919,260 @@ public final class Repo {
         return out;
     }
 
+    // =========================================================== DOKUMEN
+
+    public List<Models.Doc> docsOf(long itemId) {
+        List<Models.Doc> out = new ArrayList<>();
+        try (Cursor c = r().rawQuery("SELECT _id, name, path, kind, added_at FROM item_docs WHERE item_id=? "
+                + "ORDER BY added_at DESC, _id DESC", new String[]{"" + itemId})) {
+            while (c.moveToNext()) {
+                Models.Doc m = new Models.Doc();
+                m.id = c.getLong(0);
+                m.itemId = itemId;
+                m.name = c.getString(1);
+                m.path = c.getString(2);
+                m.kind = c.getString(3);
+                m.addedAt = c.getLong(4);
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
+    public long addDoc(long itemId, String name, String path, String kind, long at) {
+        ContentValues v = new ContentValues();
+        v.put("item_id", itemId);
+        v.put("name", name == null || name.trim().isEmpty() ? "Dokumen" : name.trim());
+        v.put("path", path);
+        v.put("kind", id.kurasi.app.util.Docs.KIND_IMAGE.equals(kind) ? id.kurasi.app.util.Docs.KIND_IMAGE
+                : id.kurasi.app.util.Docs.KIND_PDF);
+        v.put("added_at", at);
+        return w().insertOrThrow("item_docs", null, v);
+    }
+
+    /** Hapus catatan dokumen. Berkasnya dibersihkan bersama foto yatim lainnya. */
+    public void deleteDoc(long id) {
+        w().delete("item_docs", "_id=?", new String[]{"" + id});
+    }
+
+    public int docCount(long itemId) {
+        return (int) sum("SELECT COUNT(*) FROM item_docs WHERE item_id=" + itemId);
+    }
+
+    // =========================================================== TAWARAN PEMBELI
+
+    /** Tawaran satu barang, yang tertinggi dulu. */
+    public List<Models.Offer> offersOf(long itemId) {
+        List<Models.Offer> out = new ArrayList<>();
+        try (Cursor c = r().rawQuery("SELECT _id, buyer, amount, at, note FROM item_offers WHERE item_id=? "
+                + "ORDER BY amount DESC, at DESC, _id DESC", new String[]{"" + itemId})) {
+            while (c.moveToNext()) {
+                Models.Offer m = new Models.Offer();
+                m.id = c.getLong(0);
+                m.itemId = itemId;
+                m.buyer = c.getString(1);
+                m.amount = c.getLong(2);
+                m.at = c.getLong(3);
+                m.note = c.getString(4);
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
+    public long addOffer(long itemId, String buyer, long amount, long at, String note) {
+        ContentValues v = new ContentValues();
+        v.put("item_id", itemId);
+        v.put("buyer", buyer == null ? "" : buyer.trim());
+        v.put("amount", Math.max(0, amount));
+        v.put("at", at);
+        v.put("note", note == null ? "" : note.trim());
+        return w().insertOrThrow("item_offers", null, v);
+    }
+
+    public void deleteOffer(long id) {
+        w().delete("item_offers", "_id=?", new String[]{"" + id});
+    }
+
+    /**
+     * Jual barang yang dimiliki kepada penawar: status jadi terjual dengan harga sebesar tawarannya. Mengembalikan
+     * false kalau barang atau tawarannya sudah tidak ada, atau barangnya bukan lagi milik. Pinjamannya ditutup.
+     */
+    public boolean sellToOffer(long itemId, long offerId, long now) {
+        SQLiteDatabase d = w();
+        d.beginTransaction();
+        try {
+            Item it = item(itemId);
+            if (it == null || !Models.S_OWNED.equals(it.status)) return false;
+            long amount = -1;
+            try (Cursor c = d.rawQuery("SELECT amount FROM item_offers WHERE _id=? AND item_id=?",
+                    new String[]{"" + offerId, "" + itemId})) {
+                if (c.moveToFirst()) amount = c.getLong(0);
+            }
+            if (amount < 0) return false;
+            it.status = Models.S_SOLD;
+            it.soldPrice = amount;
+            it.soldAt = now;
+            saveItem(it);
+            d.setTransactionSuccessful();
+            return true;
+        } finally {
+            d.endTransaction();
+        }
+    }
+
+    // =========================================================== RIWAYAT HARGA INCARAN
+
+    /** Harga yang pernah dicatat, dari yang paling lama. */
+    public List<Models.PricePoint> pricesOf(long itemId) {
+        List<Models.PricePoint> out = new ArrayList<>();
+        try (Cursor c = r().rawQuery("SELECT _id, at, price, store FROM price_log WHERE item_id=? "
+                + "ORDER BY at, _id", new String[]{"" + itemId})) {
+            while (c.moveToNext()) {
+                Models.PricePoint m = new Models.PricePoint();
+                m.id = c.getLong(0);
+                m.itemId = itemId;
+                m.at = c.getLong(1);
+                m.price = c.getLong(2);
+                m.store = c.getString(3);
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Catat harga terbaru barang incaran dan jadikan harga barangnya, supaya pengingat target harga ikut berlaku.
+     * Pada pencatatan pertama, harga lama barang dicatat dulu sebagai titik awal. Mengembalikan false kalau
+     * barangnya bukan barang incaran atau harganya tidak valid.
+     */
+    public boolean recordPrice(long itemId, long price, String store, long at) {
+        if (price <= 0) return false;
+        SQLiteDatabase d = w();
+        d.beginTransaction();
+        try {
+            Item it = item(itemId);
+            if (it == null || !Models.S_WISHLIST.equals(it.status)) return false;
+            String shop = store == null ? "" : store.trim();
+            if (it.price > 0 && countRows(d, "price_log", itemId) == 0) {
+                long seedAt = it.acquiredAt > 0 && it.acquiredAt < at ? it.acquiredAt : at - 1;
+                insertPrice(d, itemId, seedAt, it.price, it.store == null ? "" : it.store);
+            }
+            insertPrice(d, itemId, at, price, shop);
+            it.price = price;
+            if (!shop.isEmpty()) it.store = shop;
+            saveItem(it);
+            d.setTransactionSuccessful();
+            return true;
+        } finally {
+            d.endTransaction();
+        }
+    }
+
+    private static int countRows(SQLiteDatabase d, String table, long itemId) {
+        try (Cursor c = d.rawQuery("SELECT COUNT(*) FROM " + table + " WHERE item_id=?", new String[]{"" + itemId})) {
+            return c.moveToFirst() ? c.getInt(0) : 0;
+        }
+    }
+
+    private static void insertPrice(SQLiteDatabase d, long itemId, long at, long price, String store) {
+        ContentValues v = new ContentValues();
+        v.put("item_id", itemId);
+        v.put("at", at);
+        v.put("price", price);
+        v.put("store", store);
+        d.insertOrThrow("price_log", null, v);
+    }
+
+    /** Hapus satu catatan harga. Harga barangnya sendiri tidak diubah. */
+    public void deletePrice(long id) {
+        w().delete("price_log", "_id=?", new String[]{"" + id});
+    }
+
+    // =========================================================== KARTU BAYANGAN SERI
+
+    /** Nama barang yang dimiliki di satu seri (yang dihitung di progresnya). */
+    public List<String> setOwnedNames(long setId) {
+        List<String> out = new ArrayList<>();
+        try (Cursor c = r().rawQuery("SELECT name FROM items WHERE set_id=? AND status='OWNED'",
+                new String[]{"" + setId})) {
+            while (c.moveToNext()) out.add(c.getString(0));
+        }
+        return out;
+    }
+
+    /** Barang incaran menurut kunci namanya (util.SetMembers.key), untuk menandai kartu bayangan. */
+    public java.util.Map<String, Long> wishlistByName() {
+        java.util.Map<String, Long> out = new java.util.HashMap<>();
+        try (Cursor c = r().rawQuery("SELECT _id, name FROM items WHERE status='WISHLIST' ORDER BY _id DESC", null)) {
+            while (c.moveToNext()) out.put(id.kurasi.app.util.SetMembers.key(c.getString(1)), c.getLong(0));
+        }
+        return out;
+    }
+
+    /** Koleksi yang paling banyak dipakai barang di satu seri; 0 kalau serinya masih kosong. */
+    public long setCollection(long setId) {
+        return sum("SELECT COALESCE((SELECT collection_id FROM items WHERE set_id=" + setId
+                + " GROUP BY collection_id ORDER BY COUNT(*) DESC, collection_id LIMIT 1),0)");
+    }
+
+    /** Batalkan barang incaran yang baru saja dibuat. Barang selain incaran tidak disentuh. */
+    public void discardWishlist(long id) {
+        w().delete("items", "_id=? AND status='WISHLIST'", new String[]{"" + id});
+    }
+
+    // =========================================================== BIAYA PERAWATAN
+
+    public List<Models.Cost> costsOf(long itemId) {
+        List<Models.Cost> out = new ArrayList<>();
+        try (Cursor c = r().rawQuery("SELECT _id, at, amount, note FROM item_costs WHERE item_id=? "
+                + "ORDER BY at DESC, _id DESC", new String[]{"" + itemId})) {
+            while (c.moveToNext()) {
+                Models.Cost m = new Models.Cost();
+                m.id = c.getLong(0);
+                m.itemId = itemId;
+                m.at = c.getLong(1);
+                m.amount = c.getLong(2);
+                m.note = c.getString(3);
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
+    public long addCost(long itemId, long at, long amount, String note) {
+        ContentValues v = new ContentValues();
+        v.put("item_id", itemId);
+        v.put("at", at);
+        v.put("amount", Math.max(0, amount));
+        v.put("note", note == null ? "" : note.trim());
+        return w().insertOrThrow("item_costs", null, v);
+    }
+
+    public void deleteCost(long id) {
+        w().delete("item_costs", "_id=?", new String[]{"" + id});
+    }
+
+    /** Jumlah biaya tiap barang yang punya biaya: id barang ke total rupiah. */
+    public java.util.Map<Long, Long> costTotals() {
+        java.util.Map<Long, Long> out = new java.util.HashMap<>();
+        try (Cursor c = r().rawQuery("SELECT item_id, SUM(amount) FROM item_costs GROUP BY item_id", null)) {
+            while (c.moveToNext()) out.put(c.getLong(0), c.getLong(1));
+        }
+        return out;
+    }
+
+    /** Biaya barang yang masih dimiliki (bukan incaran, bukan yang sudah dilepas). */
+    public long ownedCosts() {
+        return sum("SELECT COALESCE(SUM(k.amount),0) FROM item_costs k JOIN items i ON i._id=k.item_id "
+                + "WHERE i.status='OWNED'");
+    }
+
+    /** Semua biaya yang pernah dikeluarkan, termasuk untuk barang yang sudah dijual. */
+    public long allCosts() {
+        return sum("SELECT COALESCE(SUM(amount),0) FROM item_costs");
+    }
+
     // =========================================================== KERUSAKAN
 
     public List<Models.Damage> damageOf(long itemId) {
@@ -1096,6 +1413,204 @@ public final class Repo {
         w().delete("borrowed_items", null, null);
     }
 
+    // =========================================================== PESANAN (PRE-ORDER)
+
+    /** Barang yang masih dipesan: pelunasan terdekat dulu, lalu perkiraan tiba terdekat. */
+    public List<Item> onOrder() {
+        return readItems(ITEM_SELECT + " WHERE i.status='OWNED' AND i.on_order=1"
+                + " ORDER BY i.pay_due=0, i.pay_due ASC, i.arrive_eta=0, i.arrive_eta ASC, i.name COLLATE NOCASE",
+                null);
+    }
+
+    /** Pesanan yang belum lunas dan tenggat pelunasannya paling lambat [to]. */
+    public List<Item> payDueBefore(long to) {
+        return readItems(ITEM_SELECT + " WHERE i.status='OWNED' AND i.on_order=1 AND i.pay_due>0 AND i.pay_due<=?"
+                + " AND (i.price=0 OR i.deposit<i.price) ORDER BY i.pay_due ASC", new String[]{"" + to});
+    }
+
+    /** Pesanan yang perkiraan tibanya paling lambat [to] tetapi belum ditandai datang. */
+    public List<Item> arrivalsBefore(long to) {
+        return readItems(ITEM_SELECT + " WHERE i.status='OWNED' AND i.on_order=1 AND i.arrive_eta>0"
+                + " AND i.arrive_eta<=? ORDER BY i.arrive_eta ASC", new String[]{"" + to});
+    }
+
+    /** Pesanan sudah datang: catatan pesanannya dibersihkan, tanggal belinya tetap tanggal pesan. */
+    public void markArrived(long itemId) {
+        ContentValues v = new ContentValues();
+        v.put("on_order", 0);
+        v.put("deposit", 0);
+        v.put("pay_due", 0);
+        v.put("arrive_eta", 0);
+        w().update("items", v, "_id=?", new String[]{"" + itemId});
+    }
+
+    /** Batalkan markArrived, untuk tombol urungkan. */
+    public void restoreOrder(long itemId, long deposit, long payDue, long arriveEta) {
+        ContentValues v = new ContentValues();
+        v.put("on_order", 1);
+        v.put("deposit", Math.max(0, deposit));
+        v.put("pay_due", Math.max(0, payDue));
+        v.put("arrive_eta", Math.max(0, arriveEta));
+        w().update("items", v, "_id=? AND status='OWNED'", new String[]{"" + itemId});
+    }
+
+    /** Catat pembayaran pesanan sebesar [amount]. Mengembalikan jumlah yang sudah dibayar sekarang. */
+    public long addPayment(long itemId, long amount) {
+        Item it = item(itemId);
+        if (it == null || !it.onOrder) return 0;
+        long paid = id.kurasi.app.util.PreOrder.clampDeposit(it.price, it.deposit + amount);
+        ContentValues v = new ContentValues();
+        v.put("deposit", paid);
+        w().update("items", v, "_id=?", new String[]{"" + itemId});
+        return paid;
+    }
+
+    /** Pasang jumlah yang sudah dibayar, untuk tombol urungkan. */
+    public void setDeposit(long itemId, long deposit) {
+        ContentValues v = new ContentValues();
+        v.put("deposit", Math.max(0, deposit));
+        w().update("items", v, "_id=? AND on_order=1", new String[]{"" + itemId});
+    }
+
+    // =========================================================== KELENGKAPAN, MASA TUNGGU, PEWARISAN
+
+    /** Ganti kelengkapan barang; skornya ikut dihitung ulang. */
+    public void setExtras(long itemId, String extras) {
+        SQLiteDatabase d = w();
+        d.beginTransaction();
+        try {
+            ContentValues v = new ContentValues();
+            v.put("extras", id.kurasi.app.util.Extras.normalize(extras));
+            d.update("items", v, "_id=?", new String[]{"" + itemId});
+            Item it = item(itemId);
+            if (it != null) applyValue(d, itemId, it.value);
+            d.setTransactionSuccessful();
+        } finally {
+            d.endTransaction();
+        }
+    }
+
+    /** Barang wishlist yang masa tunggunya sudah selesai paling lambat [to] dan belum diputuskan. */
+    public List<Item> waitOverBefore(long to) {
+        return readItems(ITEM_SELECT + " WHERE i.status='WISHLIST' AND i.wait_until>0 AND i.wait_until<=?"
+                + " ORDER BY i.wait_until ASC", new String[]{"" + to});
+    }
+
+    /** Ganti masa tunggu barang wishlist; 0 berarti tanpa masa tunggu (sudah diputuskan). */
+    public void setWaitUntil(long itemId, long until) {
+        ContentValues v = new ContentValues();
+        v.put("wait_until", Math.max(0, until));
+        w().update("items", v, "_id=? AND status='WISHLIST'", new String[]{"" + itemId});
+    }
+
+    /** Nama penerima yang pernah dicatat, beserta jumlah barangnya: {nama, jumlah}, terbanyak dulu. */
+    public List<String[]> heirs() {
+        List<String[]> out = new ArrayList<>();
+        try (Cursor c = r().rawQuery("SELECT heir, COUNT(*) AS n FROM items WHERE status='OWNED' AND heir<>'' "
+                + "GROUP BY heir COLLATE NOCASE ORDER BY n DESC, heir COLLATE NOCASE", null)) {
+            while (c.moveToNext()) out.add(new String[]{c.getString(0), "" + c.getInt(1)});
+        }
+        return out;
+    }
+
+    /** Tentukan penerima beberapa barang sekaligus; nama kosong berarti belum ditentukan. */
+    public int setHeir(java.util.Collection<Long> ids, String heir) {
+        String name = heir == null ? "" : heir.trim();
+        SQLiteDatabase d = w();
+        int n = 0;
+        d.beginTransaction();
+        try {
+            for (long id : ids) {
+                ContentValues v = new ContentValues();
+                v.put("heir", name);
+                if (name.isEmpty()) v.put("heir_note", "");
+                n += d.update("items", v, "_id=? AND status='OWNED'", new String[]{"" + id});
+            }
+            d.setTransactionSuccessful();
+        } finally {
+            d.endTransaction();
+        }
+        return n;
+    }
+
+    // =========================================================== TANTANGAN, BATAS ISI, PENYUSUTAN
+
+    /** Tanggal beli barang yang dibeli sendiri (bukan hadiah) dengan harga tercatat. */
+    public List<Long> purchaseDates() {
+        List<Long> out = new ArrayList<>();
+        try (Cursor c = r().rawQuery("SELECT acquired_at FROM items WHERE status<>'WISHLIST' AND price>0 "
+                + "AND gift_from='' AND acquired_at>0", null)) {
+            while (c.moveToNext()) out.add(c.getLong(0));
+        }
+        return out;
+    }
+
+    /** Jumlah barang dimiliki (termasuk yang masih dipesan) di satu koleksi, tanpa [exceptId]. */
+    public int ownedIn(long collectionId, long exceptId) {
+        try (Cursor c = r().rawQuery("SELECT COUNT(*) FROM items WHERE collection_id=? AND status='OWNED' AND _id<>?",
+                new String[]{"" + collectionId, "" + exceptId})) {
+            return c.moveToFirst() ? c.getInt(0) : 0;
+        }
+    }
+
+    /**
+     * Turunkan nilai barang dimiliki di koleksi yang penyusutannya aktif, dihitung dari catatan nilai terakhir
+     * (lihat util.Depreciation). Barang yang masih dipesan dilewati. Mengembalikan jumlah barang yang berubah.
+     */
+    public int applyDepreciation(long now) {
+        List<long[]> changes = new ArrayList<>();
+        try (Cursor c = r().rawQuery("SELECT i._id, i.value, c.depreciation, "
+                + "(SELECT MAX(h.at) FROM value_history h WHERE h.item_id=i._id), i.acquired_at, i.created_at "
+                + "FROM items i JOIN collections c ON c._id=i.collection_id "
+                + "WHERE i.status='OWNED' AND i.on_order=0 AND c.depreciation>0 AND i.value>0", null)) {
+            while (c.moveToNext()) {
+                long last = c.isNull(3) ? 0 : c.getLong(3);
+                long from = last > 0 ? last : c.getLong(4) > 0 ? c.getLong(4) : c.getLong(5);
+                long next = id.kurasi.app.util.Depreciation.next(c.getLong(1), c.getInt(2), from, now);
+                if (next >= 0) changes.add(new long[]{c.getLong(0), next});
+            }
+        }
+        if (changes.isEmpty()) return 0;
+        SQLiteDatabase d = w();
+        d.beginTransaction();
+        try {
+            for (long[] ch : changes) {
+                insertValue(d, ch[0], ch[1], now);
+                applyValue(d, ch[0], ch[1]);
+            }
+            d.setTransactionSuccessful();
+        } finally {
+            d.endTransaction();
+        }
+        return changes.size();
+    }
+
+    // =========================================================== SIDIK FOTO
+
+    /** Sidik foto yang sudah dihitung, null kalau belum. */
+    public Long photoHash(String path) {
+        try (Cursor c = r().rawQuery("SELECT hash FROM photo_hashes WHERE path=?", new String[]{path})) {
+            return c.moveToFirst() ? c.getLong(0) : null;
+        }
+    }
+
+    public void putPhotoHash(String path, long hash) {
+        ContentValues v = new ContentValues();
+        v.put("path", path);
+        v.put("hash", hash);
+        w().insertWithOnConflict("photo_hashes", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    /** Foto sampul semua barang: {id barang, path}. Sidik foto yang sudah tidak dipakai sampul mana pun dibuang. */
+    public List<Object[]> covers() {
+        List<Object[]> out = new ArrayList<>();
+        try (Cursor c = r().rawQuery("SELECT _id, photo FROM items WHERE photo<>''", null)) {
+            while (c.moveToNext()) out.add(new Object[]{c.getLong(0), c.getString(1)});
+        }
+        w().delete("photo_hashes", "path NOT IN (SELECT photo FROM items WHERE photo<>'')", null);
+        return out;
+    }
+
     // =========================================================== BELANJA PER TAHUN
 
     /**
@@ -1306,7 +1821,7 @@ public final class Repo {
         d.beginTransaction();
         try {
             for (long id : ids) {
-                if (!Models.S_OWNED.equals(statusOf(d, id)) || activeLoan(id) != null) continue;
+                if (!Models.S_OWNED.equals(statusOf(d, id)) || isOnOrder(d, id) || activeLoan(id) != null) continue;
                 startLoan(id, borrower, dueAt);
                 count++;
             }
@@ -1429,7 +1944,8 @@ public final class Repo {
         if (it == null) return;
         ContentValues v = new ContentValues();
         v.put("value", value);
-        v.put("score", Rarity.withOverride(Rarity.score(value, it.condition, it.acquiredAt), it.tierOverride));
+        v.put("score", Rarity.withOverride(Rarity.score(value, it.condition, it.acquiredAt,
+                id.kurasi.app.util.Extras.bonus(it.extras)), it.tierOverride));
         d.update("items", v, "_id=?", new String[]{"" + itemId});
     }
 
@@ -1443,10 +1959,11 @@ public final class Repo {
         d.beginTransaction();
         try {
             closeStrayLoans(d); // membereskan data lama yang terlanjur dipinjam padahal sudah terjual
-            try (Cursor c = d.rawQuery("SELECT _id, value, condition, acquired_at, tier_override, score FROM items "
+            try (Cursor c = d.rawQuery("SELECT _id, value, condition, acquired_at, tier_override, score, extras FROM items "
                     + "WHERE status='OWNED'", null)) {
                 while (c.moveToNext()) {
-                    int score = Rarity.withOverride(Rarity.score(c.getLong(1), c.getString(2), c.getLong(3)), c.getInt(4));
+                    int score = Rarity.withOverride(Rarity.score(c.getLong(1), c.getString(2), c.getLong(3),
+                            id.kurasi.app.util.Extras.bonus(c.getString(6))), c.getInt(4));
                     if (score == c.getInt(5)) continue;
                     ContentValues v = new ContentValues();
                     v.put("score", score);
@@ -1511,6 +2028,7 @@ public final class Repo {
                 s.name = c.getString(c.getColumnIndexOrThrow("name"));
                 s.targetCount = c.getInt(c.getColumnIndexOrThrow("target_count"));
                 s.count = c.getInt(c.getColumnIndexOrThrow("cnt"));
+                s.members = c.getString(c.getColumnIndexOrThrow("members"));
                 out.add(s);
             }
         }
@@ -1521,6 +2039,7 @@ public final class Repo {
         ContentValues v = new ContentValues();
         v.put("name", s.name);
         v.put("target_count", s.targetCount);
+        v.put("members", s.members == null ? "" : s.members);
         if (s.id == 0) s.id = w().insertOrThrow("sets", null, v);
         else w().update("sets", v, "_id=?", new String[]{"" + s.id});
         return s.id;
@@ -1589,9 +2108,13 @@ public final class Repo {
         return (int) sum("SELECT COUNT(*) FROM items WHERE status='SOLD' AND sold_price>0");
     }
 
-    /** Untung (positif) atau rugi (negatif) dari item terjual yang harga jualnya sudah dicatat. */
+    /**
+     * Untung (positif) atau rugi (negatif) dari item terjual yang harga jualnya sudah dicatat, setelah dikurangi
+     * biaya perawatannya.
+     */
     public long soldProfit() {
-        return sum("SELECT COALESCE(SUM(sold_price - price),0) FROM items WHERE status='SOLD' AND sold_price>0");
+        return sum("SELECT COALESCE(SUM(i.sold_price - i.price - COALESCE((SELECT SUM(k.amount) FROM item_costs k "
+                + "WHERE k.item_id=i._id),0)),0) FROM items i WHERE i.status='SOLD' AND i.sold_price>0");
     }
 
     /** Modal barang yang masih dimiliki, pembanding yang adil untuk totalValue(). */
@@ -1696,7 +2219,7 @@ public final class Repo {
     private static final String[] TABLES = {"collections", "field_defs", "sets", "items",
             "item_values", "value_history", "loans", "item_photos", "trash", "smart_filters",
             "care_tasks", "progress_photos", "care_log", "usage_log", "damage_notes", "item_links",
-            "borrowed_items"};
+            "borrowed_items", "item_costs", "item_docs", "item_offers", "price_log"};
 
     /**
      * Path semua foto yang masih dipakai: sampul, nota, foto tambahan, dan foto milik item di tempat sampah.
@@ -1713,6 +2236,7 @@ public final class Repo {
             }
         }
         try (Cursor c = r().rawQuery("SELECT path FROM item_photos UNION ALL SELECT path FROM progress_photos "
+                + "UNION ALL SELECT path FROM item_docs "
                 + "UNION ALL SELECT photo FROM damage_notes WHERE photo<>''", null)) {
             while (c.moveToNext()) out.add(c.getString(0));
         }
@@ -1752,6 +2276,23 @@ public final class Repo {
         }
         root.put(CodeBook.TABLE, counters);
         return root;
+    }
+
+    /** Hasil menggabungkan cadangan ke data yang ada. */
+    public static final class MergeResult {
+        /** Barang baru yang masuk, dan barang yang dilewati karena sudah ada. */
+        public int added, skipped;
+        /** Koleksi dan seri yang baru dibuat karena belum ada namanya. */
+        public int collections, sets;
+    }
+
+    /**
+     * Tambahkan isi cadangan ke data yang ada tanpa menghapus apa pun. Barang yang sudah ada dilewati. Foto
+     * dicocokkan seperti restore(root, photoMap).
+     */
+    public MergeResult merge(org.json.JSONObject root, java.util.Map<String, String> photoMap)
+            throws org.json.JSONException {
+        return Merger.run(w(), root, photoMap);
     }
 
     /** Ganti seluruh isi database dengan isi cadangan. Semua data lama dihapus. */
@@ -1801,7 +2342,8 @@ public final class Repo {
                         if (v.containsKey("story_audio")) {
                             v.put("story_audio", remapPhoto(v.getAsString("story_audio"), photoMap));
                         }
-                    } else if ("item_photos".equals(t) || "progress_photos".equals(t)) {
+                    } else if ("item_photos".equals(t) || "progress_photos".equals(t)
+                            || "item_docs".equals(t)) {
                         String path = remapPhoto(v.getAsString("path"), photoMap);
                         if (path.isEmpty()) continue;
                         v.put("path", path);

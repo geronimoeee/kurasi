@@ -24,6 +24,8 @@ import id.kurasi.app.data.Templates;
 import id.kurasi.app.ui.view.CardRenderer;
 import id.kurasi.app.ui.view.CardView;
 import id.kurasi.app.ui.view.FlowLayout;
+import id.kurasi.app.util.Capacity;
+import id.kurasi.app.util.Depreciation;
 import id.kurasi.app.util.Frames;
 import id.kurasi.app.util.Rarity;
 import id.kurasi.app.util.Neo;
@@ -110,6 +112,7 @@ public class CollectionEditorActivity extends ScrollScreenActivity {
         content.addView(sw);
 
         addFrames();
+        addLimits();
 
         content.addView(Ui.label(this, "Detail item · " + col.fields.size()));
         TextView detailHint = new TextView(this, null, 0, R.style.Neo_Body);
@@ -151,6 +154,45 @@ public class CollectionEditorActivity extends ScrollScreenActivity {
     }
 
     /** Gaya bingkai kartu koleksi ini, dengan contoh kartu kecil di sebelahnya. */
+    /** Penyusutan nilai otomatis dan batas isi koleksi. */
+    private void addLimits() {
+        content.addView(Ui.label(this, "Nilai turun otomatis"));
+        FlowLayout dep = new FlowLayout(this);
+        for (int rate : Depreciation.CHOICES) {
+            dep.addView(Ui.chip(this, rate == 0 ? "Tidak" : rate + "% per tahun", rate == col.depreciation, v -> {
+                col.depreciation = rate;
+                refresh();
+            }));
+        }
+        content.addView(dep);
+        content.addView(hint(col.depreciation > 0
+                ? "Nilai barang dimiliki diturunkan " + col.depreciation + "% per tahun, dihitung tiap "
+                + Depreciation.MIN_GAP_DAYS + " hari dan tercatat di riwayat nilai. Cocok untuk gadget dan kamera."
+                : "Nilai hanya berubah kalau kamu mengubahnya sendiri. Cocok untuk barang yang nilainya naik."));
+
+        content.addView(Ui.label(this, "Batas isi koleksi"));
+        FlowLayout cap = new FlowLayout(this);
+        for (int max : Capacity.CHOICES) {
+            cap.addView(Ui.chip(this, Capacity.label(max), max == col.maxItems, v -> {
+                col.maxItems = max;
+                refresh();
+            }));
+        }
+        content.addView(cap);
+        int now = editing ? Repo.get(this).ownedIn(col.id, 0) : 0;
+        content.addView(hint(col.maxItems > 0
+                ? "Isi sekarang " + now + " dari " + col.maxItems + ". Saat penuh, kamu diingatkan dan diberi saran barang "
+                + "yang jarang dipakai untuk dilepas."
+                : "Tidak ada batas. Batas membantu menjaga koleksi tetap terpilih, misalnya satu rak sepatu."));
+    }
+
+    private TextView hint(String text) {
+        TextView t = new TextView(this, null, 0, R.style.Neo_Body);
+        t.setText(text);
+        t.setTextSize(13);
+        return t;
+    }
+
     private void addFrames() {
         content.addView(Ui.label(this, "Gaya bingkai kartu"));
         int sel = Frames.indexOf(col.frame);
@@ -193,7 +235,8 @@ public class CollectionEditorActivity extends ScrollScreenActivity {
 
     /** Ringkasan isian saat ini, untuk mengetahui apakah ada perubahan yang belum disimpan. */
     private String signature() {
-        StringBuilder sb = new StringBuilder(col.name).append('|').append(col.color).append('|').append(col.frame);
+        StringBuilder sb = new StringBuilder(col.name).append('|').append(col.color).append('|').append(col.frame)
+                .append('|').append(col.depreciation).append('|').append(col.maxItems);
         for (FieldDef f : col.fields) {
             sb.append('|').append(f.name).append(':').append(f.type).append(':').append(f.options);
         }
@@ -388,6 +431,11 @@ public class CollectionEditorActivity extends ScrollScreenActivity {
             if (col.prefix.isEmpty() || Templates.byKey(col.template) == null) col.prefix = Templates.prefixFor(col.name);
         }
         Repo.get(this).saveCollection(col);
+        if (col.depreciation > 0) {
+            // nilai yang sudah lewat jatahnya langsung diturunkan, tidak menunggu pengingat harian
+            android.content.Context app = getApplicationContext();
+            new Thread(() -> Repo.get(app).applyDepreciation(System.currentTimeMillis())).start();
+        }
         toast(skipped > 0 ? "Koleksi disimpan. Detail tanpa nama tidak ikut disimpan." : "Koleksi disimpan");
         finish();
     }

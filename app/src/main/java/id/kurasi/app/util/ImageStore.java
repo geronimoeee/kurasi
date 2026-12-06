@@ -56,6 +56,7 @@ public final class ImageStore {
         String n = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
         if (n.endsWith(".png")) return "png";
         if (n.endsWith(".m4a")) return "m4a";
+        if (n.endsWith(".pdf")) return "pdf";
         return "jpg";
     }
 

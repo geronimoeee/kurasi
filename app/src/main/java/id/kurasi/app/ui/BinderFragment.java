@@ -977,6 +977,13 @@ public class BinderFragment extends ScreenFragment implements Refreshable {
                 menuTile(s, "Pinjam dari teman", borrowed > 0 ? borrowed + " barang teman" : "Jangan lupa kembalikan",
                         R.drawable.ic_borrow, Neo.ACCENT, BorrowedActivity.class),
                 menuTile(s, "Belanja", "Per tahun dan bulan", R.drawable.ic_chart, Neo.ORANGE, SpendingActivity.class));
+        int ordered = repo.onOrder().size();
+        int heirs = repo.heirs().size();
+        menuRow(s,
+                menuTile(s, "Pesanan", ordered > 0 ? ordered + " belum datang" : "Pre-order dan cicilan",
+                        R.drawable.ic_receipt, Neo.SKY, OrdersActivity.class),
+                menuTile(s, "Pewarisan", heirs > 0 ? heirs + " penerima" : "Nanti untuk siapa",
+                        R.drawable.ic_heart, Neo.LAVENDER, HeirsActivity.class));
         menuRow(s,
                 menuTile(s, "Tambah banyak", "Banyak foto sekaligus", R.drawable.ic_stack, Neo.CYAN,
                         BatchAddActivity.class),

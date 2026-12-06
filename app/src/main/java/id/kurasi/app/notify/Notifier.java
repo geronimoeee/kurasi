@@ -183,6 +183,34 @@ public final class Notifier {
                 new Intent(c, id.kurasi.app.ui.BorrowedActivity.class));
     }
 
+    /** Tenggat pelunasan pre-order sudah dekat atau lewat. */
+    public static boolean payDue(Context c, Item it, int daysLeft, boolean hidden) {
+        long left = id.kurasi.app.util.PreOrder.remaining(it.price, it.deposit);
+        return post(c, (int) (130_000 + it.id), daysLeft < 0 ? "Pelunasan terlambat: " + it.name
+                        : "Pelunasan " + it.name,
+                "Tenggat " + Fmt.date(it.payDue) + " (" + id.kurasi.app.util.PreOrder.payText(daysLeft) + ")."
+                        + (hidden || it.price <= 0 ? "" : " Sisa " + Fmt.rp(left) + "."), it.id);
+    }
+
+    /** Perkiraan tiba pesanan sudah lewat. */
+    public static boolean arrival(Context c, Item it, int daysLeft) {
+        return post(c, (int) (140_000 + it.id), "Sudah datang? " + it.name,
+                "Perkiraan tibanya " + Fmt.date(it.arriveEta) + (daysLeft < 0 ? ", sudah lewat " + -daysLeft + " hari" : "")
+                        + ". Tandai sudah datang di kartunya, atau tanyakan ke penjualnya.", it.id);
+    }
+
+    /** Masa tunggu barang incaran selesai. */
+    public static boolean waitOver(Context c, Item it) {
+        return post(c, (int) (150_000 + it.id), "Masih mau " + it.name + "?",
+                "Masa tunggunya sudah selesai. Kalau masih mau, silakan; kalau tidak, keluarkan dari wishlist.", it.id);
+    }
+
+    /** Target tantangan tidak belanja tercapai. */
+    public static boolean noBuyReached(Context c, int days) {
+        return post(c, 160_000, "Target tercapai: " + days + " hari tanpa belanja",
+                "Hebat, koleksimu tetap terpilih. Lanjutkan untuk memecahkan rekormu sendiri.", 0);
+    }
+
     public static boolean limit(Context c, int pct, long used, long limit) {
         return post(c, 40_000, pct >= 100 ? "Pengeluaran melewati batas" : "Pengeluaran hampir mencapai batas",
                 "Bulan ini sudah " + Fmt.rp(used) + " dari batas " + Fmt.rp(limit) + " (" + pct + "%).", 0);

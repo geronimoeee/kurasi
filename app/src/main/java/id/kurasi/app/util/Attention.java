@@ -43,7 +43,8 @@ public final class Attention {
     }
 
     /**
-     * Urutannya dari yang paling mendesak: pinjaman, barang teman, kedaluwarsa, garansi, harga wishlist,
+     * Urutannya dari yang paling mendesak: pinjaman, barang teman, pelunasan dan kedatangan pre-order, masa tunggu
+     * wishlist, kedaluwarsa, garansi, harga wishlist,
      * sinyal jual, hadiah yang belum dibalas, lalu cadangan.
      */
     public static List<Note> list(Context c) {
@@ -60,6 +61,23 @@ public final class Attention {
                     b.name + (b.owner.isEmpty() ? "" : " milik " + b.owner) + ", tempo " + Fmt.date(b.dueAt), 0, BORROWED));
         }
         java.util.TimeZone tz = java.util.TimeZone.getDefault();
+        boolean hidden = Prefs.hideValue(c);
+        for (Item it : repo.payDueBefore(now + (PreOrder.PAY_WARN_DAYS + 1) * DAY)) {
+            int left = PreOrder.daysLeft(it.payDue, now, tz);
+            if (left > PreOrder.PAY_WARN_DAYS) continue;
+            String rest = it.price > 0 ? ", sisa " + (hidden ? "Rp ••••" : Fmt.rp(PreOrder.remaining(it.price, it.deposit))) : "";
+            out.add(new Note(left < 0 ? "Pelunasan terlambat" : "Pelunasan pre-order",
+                    it.name + ", " + PreOrder.payText(left) + rest, it.id));
+        }
+        for (Item it : repo.arrivalsBefore(now + DAY)) {
+            int left = PreOrder.daysLeft(it.arriveEta, now, tz);
+            if (left > 0) continue;
+            out.add(new Note("Pesanan sudah datang?", it.name + ", " + PreOrder.arriveText(left), it.id));
+        }
+        for (Item it : repo.waitOverBefore(now + DAY)) {
+            if (!WishWait.done(it.waitUntil, now, tz)) continue;
+            out.add(new Note("Masa tunggu selesai", "Masih mau " + it.name + "?", it.id));
+        }
         for (Item it : repo.expiringBefore(now + Expiry.WARN_DAYS * DAY)) {
             int left = Expiry.daysLeft(it.expiresAt, now, tz);
             out.add(new Note(left < 0 ? "Sudah kedaluwarsa" : "Hampir kedaluwarsa",

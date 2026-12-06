@@ -14,10 +14,12 @@ import id.kurasi.app.R;
 import id.kurasi.app.data.Models;
 import id.kurasi.app.data.Models.Item;
 import id.kurasi.app.data.Repo;
+import id.kurasi.app.util.Capacity;
 import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.ImageStore;
 import id.kurasi.app.util.Neo;
 import id.kurasi.app.util.Prefs;
+import id.kurasi.app.util.WishWait;
 import id.kurasi.app.util.WishlistText;
 
 /** Barang incaran dengan target harga. Notifikasi dikirim saat harga di bawah target. */
@@ -142,6 +144,12 @@ public class WishlistActivity extends ScrollScreenActivity {
         price.setText("SEKARANG " + money(it.price)
                 + (it.targetPrice > 0 ? " · TARGET " + money(it.targetPrice) : ""));
         info.addView(price);
+        if (it.waitUntil > 0) {
+            TextView wait = new TextView(this, null, 0, R.style.Neo_Label);
+            wait.setText(WishWait.text(it.waitUntil, System.currentTimeMillis(), java.util.TimeZone.getDefault())
+                    .toUpperCase(java.util.Locale.ROOT));
+            info.addView(wait);
+        }
 
         if (it.targetPrice > 0) {
             int pct = below ? 100 : (int) Math.max(5, it.targetPrice * 100 / Math.max(1, it.price));
@@ -183,21 +191,45 @@ public class WishlistActivity extends ScrollScreenActivity {
         return box;
     }
 
+    private void buy(long id) {
+        Repo repo = Repo.get(this);
+        Item full = repo.item(id);
+        if (full == null) return;
+        full.status = Models.S_OWNED;
+        full.acquiredAt = System.currentTimeMillis();
+        full.value = 0;
+        repo.saveItem(full);
+        Models.Collection col = repo.collection(full.collectionId);
+        int count = col == null ? 0 : repo.ownedIn(col.id, 0);
+        toast(col != null && Capacity.over(count, col.maxItems, 0)
+                ? "Masuk ke binder: " + full.code + ". " + col.name + " sekarang " + count + " dari batas " + col.maxItems
+                : "Masuk ke binder: " + full.code);
+        onResume();
+    }
+
     private void actions(Item it) {
         new NeoSheet(this, it.name)
                 .addButton("Ubah harga atau target", 1, () ->
                         startActivity(new Intent(this, ItemFormActivity.class).putExtra("id", it.id)))
+                .addButton("Catat harga", 1, () -> PriceSheet.add(this, it, this::rebuild))
+                .addButton("Riwayat harga", 1, () -> PriceSheet.list(this, it, this::rebuild))
                 .addButton(it.saved > 0 ? "Atur tabungan" : "Mulai menabung", 1, () -> saving(it))
                 .addButton("Tandai sudah dibeli", 0, () -> {
-                    Repo repo = Repo.get(this);
-                    Item full = repo.item(it.id);
-                    if (full == null) return;
-                    full.status = Models.S_OWNED;
-                    full.acquiredAt = System.currentTimeMillis();
-                    full.value = 0;
-                    repo.saveItem(full);
-                    toast("Masuk ke binder: " + full.code);
-                    onResume();
+                    long now = System.currentTimeMillis();
+                    if (!WishWait.waiting(it.waitUntil, now, java.util.TimeZone.getDefault())) {
+                        buy(it.id);
+                        return;
+                    }
+                    TextView info = new TextView(this, null, 0, R.style.Neo_Body);
+                    info.setText("Kamu memasang masa tunggu sampai " + Fmt.date(it.waitUntil) + " ("
+                            + WishWait.text(it.waitUntil, now, java.util.TimeZone.getDefault())
+                            + "). Masih yakin membelinya sekarang?");
+                    info.setTextSize(14);
+                    NeoSheet sheet = new NeoSheet(this, "Masa tunggu belum selesai");
+                    sheet.body().addView(info);
+                    sheet.addButton("Ya, sudah dibeli", 0, () -> buy(it.id))
+                            .addButton("Tunggu dulu", 1, null)
+                            .show();
                 })
                 .addButton("Hapus dari wishlist", 2, () -> new NeoSheet(this, "Hapus " + it.name + "?")
                         .addButton("Ya, hapus dari wishlist", 2, () -> {

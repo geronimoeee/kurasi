@@ -19,6 +19,22 @@ import id.kurasi.app.widget.KurasiWidget;
 public final class Ui {
     private Ui() {}
 
+    /**
+     * Kolom kata sandi bergaya Neo_Input. Isinya disamarkan dan hurufnya tetap mengikuti tema (jenis input sandi
+     * bawaan Android mengganti huruf ke monospace).
+     */
+    public static android.widget.EditText password(Context c, String hint) {
+        android.widget.EditText e = new android.widget.EditText(c, null, 0, R.style.Neo_Input);
+        android.graphics.Typeface font = e.getTypeface();
+        e.setSingleLine(true);
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        e.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
+        e.setTypeface(font);
+        e.setHint(hint);
+        return e;
+    }
+
     /** Chip berbentuk pil. selected = lime. */
     public static TextView chip(Context c, String text, boolean selected, View.OnClickListener click) {
         TextView t = new TextView(c, null, 0, R.style.Neo_Chip);

@@ -58,6 +58,24 @@ public final class Prefs {
         sp(c).edit().putInt("sell_signal", Math.max(0, pct)).apply();
     }
 
+    /** Target tantangan tidak belanja dalam hari, 0 = mati (lihat NoBuy). */
+    public static int noBuyTarget(Context c) {
+        return sp(c).getInt("nobuy_target", 0);
+    }
+
+    public static void setNoBuyTarget(Context c, int days) {
+        sp(c).edit().putInt("nobuy_target", Math.max(0, days)).apply();
+    }
+
+    /** Masa tunggu bawaan untuk barang wishlist baru, dalam hari (lihat WishWait). */
+    public static int wishWaitDays(Context c) {
+        return sp(c).getInt("wish_wait", 0);
+    }
+
+    public static void setWishWaitDays(Context c, int days) {
+        sp(c).edit().putInt("wish_wait", Math.max(0, days)).apply();
+    }
+
     public static boolean notificationsOn(Context c) {
         return sp(c).getBoolean("notif", true);
     }

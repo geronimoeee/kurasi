@@ -32,6 +32,10 @@ public final class Models {
         public int position;
         /** Gaya bingkai kartu (lihat util.Frames). Kosong = standar. */
         public String frame = "";
+        /** Penyusutan nilai otomatis, persen per tahun. 0 = mati (lihat util.Depreciation). */
+        public int depreciation;
+        /** Batas jumlah barang dimiliki di koleksi ini. 0 = tanpa batas (lihat util.Capacity). */
+        public int maxItems;
         public List<FieldDef> fields = new ArrayList<>();
     }
 
@@ -110,6 +114,22 @@ public final class Models {
         public boolean giftThanked;
         /** Tag bebas dipisah koma, huruf kecil semua (lihat util.Tags). */
         public String tags = "";
+        /** Barang dimiliki yang masih dipesan (pre-order) dan belum datang. */
+        public boolean onOrder;
+        /** Uang yang sudah dibayar untuk pesanan (DP atau cicilan). Harga beli tetap harga totalnya. */
+        public long deposit;
+        /** Batas pelunasan pesanan. 0 = tidak dicatat. */
+        public long payDue;
+        /** Perkiraan pesanan tiba. 0 = tidak dicatat. */
+        public long arriveEta;
+        /** Kelengkapan barang, misalnya dus dan nota (lihat util.Extras). Kosong = tidak dicatat. */
+        public String extras = "";
+        /** Barang wishlist ditahan dulu sampai tanggal ini sebelum dibeli. 0 = tanpa masa tunggu. */
+        public long waitUntil;
+        /** Nanti barang ini untuk siapa (rencana pewarisan). Kosong = belum ditentukan. */
+        public String heir = "";
+        /** Pesan untuk penerimanya, boleh kosong. */
+        public String heirNote = "";
         /** Path foto selain sampul. null = belum dibaca, jadi menyimpan item tidak mengubahnya. */
         public java.util.ArrayList<String> morePhotos;
         /** Nilai field dinamis: id field -> isi. */
@@ -205,6 +225,47 @@ public final class Models {
         public String name = "";
         public int targetCount;
         public int count;
+        /** Nama barang anggota seri, satu per baris (lihat util.SetMembers). Kosong = belum didaftar. */
+        public String members = "";
+    }
+
+    /** Dokumen terlampir pada satu barang: PDF atau gambar (sertifikat keaslian, buku manual, kartu garansi). */
+    public static class Doc {
+        public long id;
+        public long itemId;
+        public String name = "";
+        public String path = "";
+        /** "PDF" atau "IMG". */
+        public String kind = "PDF";
+        public long addedAt;
+    }
+
+    /** Tawaran seorang pembeli untuk barang yang dimiliki. */
+    public static class Offer {
+        public long id;
+        public long itemId;
+        public String buyer = "";
+        public long amount;
+        public long at;
+        public String note = "";
+    }
+
+    /** Harga barang incaran yang pernah dicatat, beserta tokonya. */
+    public static class PricePoint {
+        public long id;
+        public long itemId;
+        public long at;
+        public long price;
+        public String store = "";
+    }
+
+    /** Biaya perawatan atau servis satu barang. */
+    public static class Cost {
+        public long id;
+        public long itemId;
+        public long at;
+        public long amount;
+        public String note = "";
     }
 
     /** Koleksi pintar: saringan Binder yang disimpan dengan nama (lihat util.SmartFilter). */

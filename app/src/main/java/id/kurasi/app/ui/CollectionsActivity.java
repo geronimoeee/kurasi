@@ -46,7 +46,9 @@ public class CollectionsActivity extends ScrollScreenActivity {
             name.setTextColor(Neo.ON_FILL);
             top.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             TextView code = new TextView(this, null, 0, R.style.Neo_Mono);
-            code.setText(c.prefix + " · " + repo.itemCount(c.id) + " ITEM");
+            String extra = c.maxItems > 0 ? " · ISI " + repo.ownedIn(c.id, 0) + "/" + c.maxItems : "";
+            if (c.depreciation > 0) extra += " · TURUN " + c.depreciation + "%/TH";
+            code.setText(c.prefix + " · " + repo.itemCount(c.id) + " ITEM" + extra);
             code.setBackground(Neo.flat(this, Neo.INK, 99));
             code.setTextColor(Neo.BG);
             code.setPadding(dp(10), dp(2), dp(10), dp(2));

@@ -13,12 +13,12 @@ import id.kurasi.app.data.Models.Loan;
 
 /**
  * Kejadian koleksi dalam satu bulan: beli, jual, tukar, tempo pinjam, garansi habis, kedaluwarsa, barang teman
- * yang harus dikembalikan, dan jadwal rawat.
+ * yang harus dikembalikan, pelunasan dan perkiraan tiba pre-order, dan jadwal rawat.
  */
 public final class CalendarEvents {
     private CalendarEvents() {}
 
-    public enum Kind { BUY, SELL, TRADE, LOAN_DUE, WARRANTY, CARE, EXPIRY, BORROW_DUE }
+    public enum Kind { BUY, SELL, TRADE, LOAN_DUE, WARRANTY, CARE, EXPIRY, BORROW_DUE, PAY_DUE, ARRIVE }
 
     public static final class Event {
         public final long at;
@@ -72,6 +72,10 @@ public final class CalendarEvents {
             } else {
                 add(out, from, to, it.warrantyUntil, Kind.WARRANTY, it.name, it.id);
                 add(out, from, to, it.expiresAt, Kind.EXPIRY, it.name, it.id);
+                if (it.onOrder) {
+                    if (!PreOrder.paid(it.price, it.deposit)) add(out, from, to, it.payDue, Kind.PAY_DUE, it.name, it.id);
+                    add(out, from, to, it.arriveEta, Kind.ARRIVE, it.name, it.id);
+                }
             }
         }
         for (Loan l : loans) {
@@ -108,6 +112,8 @@ public final class CalendarEvents {
             case WARRANTY: return "Garansi habis";
             case EXPIRY: return "Kedaluwarsa";
             case BORROW_DUE: return "Kembalikan";
+            case PAY_DUE: return "Pelunasan";
+            case ARRIVE: return "Perkiraan tiba";
             default: return "Rawat";
         }
     }

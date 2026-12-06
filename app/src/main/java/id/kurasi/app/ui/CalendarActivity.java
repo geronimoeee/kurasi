@@ -50,6 +50,9 @@ public class CalendarActivity extends ScrollScreenActivity {
             case EXPIRY: return Neo.ACCENT;
             // hijau toska, beda dari jingga tempo pinjam milik sendiri
             case BORROW_DUE: return 0xFF5FB7B0;
+            // merah muda tua dan biru periwinkle, beda dari warna kejadian lain
+            case PAY_DUE: return 0xFFD9779B;
+            case ARRIVE: return 0xFF8FA3E0;
             default: return Neo.LAVENDER;
         }
     }

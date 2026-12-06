@@ -104,7 +104,7 @@ public class AnalyticsActivity extends ScrollScreenActivity {
             if (collectionId == 0) buildShares(owned);
         }
         buildStores(Sales.stores(all));
-        buildYears(Analytics.years(all));
+        buildYears(Analytics.years(all, Repo.get(this).costTotals()));
 
         if (undated > 0) {
             TextView foot = note(undated + " barang terjual belum punya tanggal jual, jadi tidak masuk grafik. "

@@ -11,6 +11,8 @@ public final class SaleAd {
     public static final class Input {
         public String name = "";
         public String condition = "";
+        /** Kelengkapan dalam bentuk tersimpan, lihat {@link Extras}. */
+        public String extras = "";
         public long acquiredAt;
         /** Isian detail koleksi: {label, nilai}. Yang kosong dilewati. */
         public List<String[]> details;
@@ -25,6 +27,8 @@ public final class SaleAd {
         StringBuilder sb = new StringBuilder();
         sb.append("DIJUAL: ").append(in.name.trim()).append("\n\n");
         if (!in.condition.isEmpty()) sb.append("Kondisi: ").append(Fmt.cap(in.condition)).append('\n');
+        String extras = Extras.adText(in.extras);
+        if (!extras.isEmpty()) sb.append("Kelengkapan: ").append(extras).append('\n');
         if (in.acquiredAt > 0 && in.acquiredAt <= now) {
             sb.append("Dimiliki sejak: ").append(Fmt.monthYear(in.acquiredAt));
             String held = held(in.acquiredAt, now);

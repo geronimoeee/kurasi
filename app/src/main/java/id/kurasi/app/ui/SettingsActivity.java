@@ -38,6 +38,7 @@ import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.Neo;
 import id.kurasi.app.util.Prefs;
 import id.kurasi.app.util.ReportPdf;
+import id.kurasi.app.util.SealedFile;
 import id.kurasi.app.widget.KurasiWidget;
 
 /** Pengaturan: pengingat, kunci PIN, ekspor/cadangan data, dan data contoh. */
@@ -102,7 +103,7 @@ public class SettingsActivity extends ScrollScreenActivity {
         // ---- Pengingat
         content.addView(Ui.label(this, "Pengingat"));
         content.addView(toggle("Notifikasi pengingat",
-                "Jatuh tempo pinjaman, barang teman, garansi, kedaluwarsa, hari jadi barang, perawatan, foto perkembangan, sinyal jual, batas pengeluaran, dan cadangan data.",
+                "Jatuh tempo pinjaman, barang teman, garansi, kedaluwarsa, hari jadi barang, perawatan, foto perkembangan, sinyal jual, pelunasan dan kedatangan pre-order, masa tunggu wishlist, tantangan tidak belanja, batas pengeluaran, dan cadangan data.",
                 Prefs.notificationsOn(this), on -> {
                     Prefs.setNotificationsOn(this, on);
                     if (on && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this,
@@ -165,14 +166,19 @@ public class SettingsActivity extends ScrollScreenActivity {
                 () -> openCsv.launch(new String[]{"text/csv", "text/comma-separated-values", "text/plain",
                         "application/vnd.ms-excel", "*/*"})), wrapTop(10));
         long backupAt = Prefs.lastBackup(this);
-        content.addView(action("Cadangkan data (ZIP)", "Simpan seluruh koleksi beserta fotonya. Bisa dipulihkan di HP lain. "
+        content.addView(action("Cadangkan data", "Simpan seluruh koleksi beserta fotonya, bisa dikunci kata sandi. "
+                        + "Bisa dipulihkan di HP lain. "
                         + (backupAt > 0 ? "Cadangan terakhir " + Fmt.date(backupAt) + "." : "Belum pernah dicadangkan."),
-                this::exportBackup), wrapTop(10));
+                this::backupSheet), wrapTop(10));
         boolean auto = !Prefs.autoBackupFolder(this).isEmpty();
         content.addView(toggle("Cadangan otomatis mingguan", autoBackupStatus(), auto,
                 on -> autoBackupSheet(auto)), wrapTop(10));
-        content.addView(action("Pulihkan dari cadangan", "Pilih berkas cadangan (.zip atau .json lama). Mengganti semua data yang ada sekarang.",
+        content.addView(action("Pulihkan dari cadangan", "Pilih berkas cadangan (.zip, .kurasi, atau .json lama). "
+                + "Isinya bisa mengganti data sekarang atau digabung dengannya.",
                 () -> openBackup.launch(new String[]{"application/zip", "application/json", "text/plain", "*/*"})), wrapTop(10));
+        content.addView(action("Pindah ke HP baru", "Kirim seluruh koleksi beserta fotonya ke HP lain lewat Wi-Fi yang sama, "
+                + "tanpa internet dan tanpa berkas ZIP.", () -> startActivity(new Intent(this, MoveActivity.class))),
+                wrapTop(10));
         int trashed = Repo.get(this).trashCount();
         content.addView(action("Tempat sampah" + (trashed > 0 ? " · " + trashed : ""),
                 "Item yang dihapus bisa dipulihkan selama " + TrashRule.KEEP_DAYS + " hari.",
@@ -386,18 +392,53 @@ public class SettingsActivity extends ScrollScreenActivity {
         }).start();
     }
 
-    /** Cadangan ZIP (data + foto). Disalin di thread latar karena foto bisa banyak. */
-    private void exportBackup() {
-        toast("Menyiapkan cadangan…");
+    /** Tanya dulu apakah cadangan dikunci kata sandi. Kosongkan kata sandi untuk cadangan ZIP biasa. */
+    private void backupSheet() {
+        NeoSheet s = new NeoSheet(this, "Cadangkan data");
+        TextView info = new TextView(this, null, 0, R.style.Neo_Body);
+        info.setTextSize(14);
+        info.setText("Isi kata sandi kalau cadangannya mau dikunci. Tanpa kata sandi itu, cadangan tidak bisa "
+                + "dibuka siapa pun, termasuk kamu, jadi simpan baik-baik. Kosongkan untuk cadangan ZIP biasa. "
+                + "Cadangan otomatis mingguan tetap tidak dikunci.");
+        s.body().addView(info);
+        EditText pw = Ui.password(this, "Kata sandi (boleh kosong)");
+        s.body().addView(pw, Ui.fullWidth(this, 52, 12));
+        EditText again = Ui.password(this, "Ulangi kata sandi");
+        s.body().addView(again, Ui.fullWidth(this, 52, 10));
+        s.body().addView(Ui.button(this, "Buat cadangan", 0, v -> {
+            String a = pw.getText().toString(), b = again.getText().toString();
+            if (!a.isEmpty() && a.length() < SealedFile.MIN_PASSWORD) {
+                pw.setError("Minimal " + SealedFile.MIN_PASSWORD + " karakter");
+                pw.requestFocus();
+                return;
+            }
+            if (!a.equals(b)) {
+                again.setError("Kata sandinya belum sama");
+                again.requestFocus();
+                return;
+            }
+            pw.setText("");
+            again.setText("");
+            s.dismiss();
+            exportBackup(a.isEmpty() ? null : a.toCharArray());
+        }), Ui.fullWidth(this, 56, 14));
+        s.show();
+    }
+
+    /** Cadangan ZIP (data + foto), dikunci kalau ada kata sandi. Disalin di thread latar karena foto bisa banyak. */
+    private void exportBackup(char[] password) {
+        toast(password == null ? "Menyiapkan cadangan…" : "Menyiapkan cadangan terkunci…");
         new Thread(() -> {
             try {
-                File f = Backup.write(this);
+                boolean sealed = password != null;
+                File f = Backup.write(this, password);
                 runOnUiThread(() -> {
                     if (isFinishing()) return;
                     PendingIntent chosen = PendingIntent.getBroadcast(this, 0,
                             new Intent(this, BackupSharedReceiver.class),
                             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                    share(f, "application/zip", "Cadangan Kurasi", chosen.getIntentSender());
+                    share(f, sealed ? "application/octet-stream" : "application/zip",
+                            sealed ? "Cadangan Kurasi (terkunci)" : "Cadangan Kurasi", chosen.getIntentSender());
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> toast("Gagal membuat cadangan"));
@@ -493,51 +534,7 @@ public class SettingsActivity extends ScrollScreenActivity {
         }).start();
     }
 
-    /** Baca isinya dulu, supaya salah pilih berkas ketahuan sebelum data diganti. */
     private void previewRestore(Uri uri) {
-        new Thread(() -> {
-            try (InputStream in = getContentResolver().openInputStream(uri)) {
-                if (in == null) throw new java.io.IOException("Berkas tidak bisa dibuka");
-                Backup.Summary summary = Backup.peek(in);
-                runOnUiThread(() -> {
-                    if (!isFinishing() && !isDestroyed()) confirmRestore(uri, summary);
-                });
-            } catch (Exception e) {
-                runOnUiThread(() -> toast("File cadangan tidak valid"));
-            }
-        }).start();
-    }
-
-    private void confirmRestore(Uri uri, Backup.Summary summary) {
-        Repo repo = Repo.get(this);
-        TextView info = new TextView(this, null, 0, R.style.Neo_Body);
-        info.setTextSize(14);
-        info.setText("Isi cadangan" + (summary.createdAt > 0 ? " (dibuat " + Fmt.date(summary.createdAt) + ")" : "")
-                + ": " + summary.items + " item di " + summary.collections + " koleksi"
-                + (summary.trash > 0 ? ", " + summary.trash + " di tempat sampah" : "") + ".\n\nData di HP sekarang: "
-                + repo.items(0, null, null).size() + " item di " + repo.collections().size()
-                + " koleksi. Semuanya akan diganti.");
-        NeoSheet sheet = new NeoSheet(this, "Pulihkan data?");
-        sheet.body().addView(info);
-        sheet.addButton("Ya, ganti semua data", 2, () -> {
-                    toast("Memulihkan data…");
-                    new Thread(() -> {
-                        try (InputStream in = getContentResolver().openInputStream(uri)) {
-                            if (in == null) throw new java.io.IOException("Berkas tidak bisa dibuka");
-                            int photos = Backup.read(this, in);
-                            // data sekarang sama dengan berkas cadangan itu
-                            Prefs.setLastBackup(this, System.currentTimeMillis());
-                            runOnUiThread(() -> {
-                                rebuild();
-                                KurasiWidget.refresh(this);
-                                toast(photos > 0 ? "Data dan " + photos + " foto dipulihkan" : "Data dipulihkan");
-                            });
-                        } catch (Exception e) {
-                            runOnUiThread(() -> toast("File cadangan tidak valid"));
-                        }
-                    }).start();
-                })
-                .addButton("Batal", 1, null)
-                .show();
+        RestoreFlow.preview(this, uri, this::rebuild);
     }
 }

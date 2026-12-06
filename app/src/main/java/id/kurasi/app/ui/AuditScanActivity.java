@@ -124,6 +124,8 @@ public class AuditScanActivity extends BaseActivity {
         } else if (!Models.S_OWNED.equals(it.status)) {
             show(it.name + (Models.S_SOLD.equals(it.status) ? " tercatat sudah terjual." : " masih di wishlist."),
                     Neo.ORANGE);
+        } else if (it.onOrder) {
+            show(it.name + " tercatat masih dipesan. Tandai sudah datang di kartunya.", Neo.ORANGE);
         } else if (it.loaned) {
             askReturn(session, it);
         } else if (!session.mark(it.code)) {
@@ -174,7 +176,9 @@ public class AuditScanActivity extends BaseActivity {
         AuditSession session = AuditActivity.current(this);
         if (session == null) return;
         List<String> expected = new ArrayList<>();
-        for (Item it : repo.items(session.collectionId, Models.S_OWNED, null)) if (!it.loaned) expected.add(it.code);
+        for (Item it : repo.items(session.collectionId, Models.S_OWNED, null)) {
+            if (!it.loaned && !it.onOrder) expected.add(it.code);
+        }
         int found = session.countFound(expected);
         progress.setText(found + " / " + expected.size() + " DITEMUKAN");
         if (!expected.isEmpty() && found == expected.size()) show("Semua barang sudah ditemukan.", Neo.MINT);

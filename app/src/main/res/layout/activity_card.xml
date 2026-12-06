@@ -109,6 +109,7 @@
                 android:layout_height="68dp"
                 android:layout_weight="1"
                 android:drawableTop="@drawable/ic_share"
+                android:drawableTint="@color/ink"
                 android:drawablePadding="2dp"
                 android:paddingTop="10dp"
                 android:text="BAGIKAN"

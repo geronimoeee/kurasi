@@ -52,12 +52,19 @@ import id.kurasi.app.ui.view.CardView;
 import id.kurasi.app.ui.view.FlowLayout;
 import id.kurasi.app.ui.view.PhotoFit;
 import id.kurasi.app.util.Budget;
+import id.kurasi.app.util.Capacity;
+import id.kurasi.app.util.Extras;
 import id.kurasi.app.util.Fmt;
 import id.kurasi.app.util.ImageStore;
 import id.kurasi.app.util.Neo;
+import id.kurasi.app.util.NoBuy;
+import id.kurasi.app.util.PhotoLabels;
 import id.kurasi.app.util.Prefs;
 import id.kurasi.app.util.Rarity;
+import id.kurasi.app.util.SimilarPhotos;
 import id.kurasi.app.util.Tags;
+import id.kurasi.app.util.Vision;
+import id.kurasi.app.util.WishWait;
 import id.kurasi.app.widget.KurasiWidget;
 
 /** Form tambah/ubah item. Kartu di atas ikut berubah secara langsung saat diisi. */
@@ -71,7 +78,7 @@ public class ItemFormActivity extends BaseActivity {
     private CardView preview;
     private TextView tierCaption;
     private EditText etName, etPrice, etTarget, etNote, etSold, etLocation, etTradeWith, etTradeFrom, etBarcode,
-            etGiftFrom, etGiftNote, etTags;
+            etGiftFrom, etGiftNote, etTags, etDeposit, etHeir, etHeirNote;
     /** Isi item di database saat layar dibuka; null untuk item baru. */
     private Item savedItem;
     /** Sisa batas belanja bulan ini, ikut berubah saat harga diketik. */
@@ -79,6 +86,16 @@ public class ItemFormActivity extends BaseActivity {
     private long budgetUsed;
     /** Sudah memilih Tetap simpan walau melewati batas belanja. */
     private boolean budgetConfirmed;
+    /** Sudah memilih Tetap simpan walau koleksinya sudah penuh. */
+    private boolean capacityConfirmed, waitConfirmed;
+    /** Peringatan bahwa barang ini memutus tantangan tidak belanja. */
+    private TextView streakHint;
+    /** {hari sejak belanja terakhir, target}; dihitung sekali saat form dibangun. */
+    private int[] noBuy;
+    /** Tempat chip kelengkapan, dibangun ulang sendiri tanpa membangun seluruh form. */
+    private LinearLayout extrasBox;
+    /** Foto sampul terakhir yang sudah dicek kemiripannya, supaya tidak ditanyakan dua kali. */
+    private String checkedPhoto;
     /** Barang terjual yang dilepas dengan cara ditukar. */
     private boolean trading;
     private ImageView thumb;
@@ -105,6 +122,8 @@ public class ItemFormActivity extends BaseActivity {
             STATE_TRADING = "trading";
     /** Id item yang disalin menjadi item baru. */
     static final String EXTRA_COPY = "copyFrom";
+    /** Item baru langsung dicatat sebagai pesanan yang belum datang. */
+    static final String EXTRA_PREORDER = "preorder";
 
     private final ActivityResultLauncher<PickVisualMediaRequest> pickPhoto = registerForActivityResult(
             new ActivityResultContracts.PickVisualMedia(), uri -> {
@@ -184,7 +203,11 @@ public class ItemFormActivity extends BaseActivity {
             item.collectionId = getIntent().getLongExtra("collectionId", 0);
             if (item.collectionId == 0) item.collectionId = cols.get(0).id;
             item.acquiredAt = System.currentTimeMillis();
-            if (getIntent().getBooleanExtra("wishlist", false)) item.status = Models.S_WISHLIST;
+            if (getIntent().getBooleanExtra("wishlist", false)) {
+                item.status = Models.S_WISHLIST;
+                item.waitUntil = WishWait.until(System.currentTimeMillis(),
+                        Prefs.wishWaitDays(this));
+            }
             // misalnya barang hasil tukar yang dicatat dari kartu barang yang ditukar
             String name = getIntent().getStringExtra("name");
             if (name != null) item.name = name;
@@ -193,6 +216,9 @@ public class ItemFormActivity extends BaseActivity {
             // dari scan barcode yang belum ada di koleksi
             String barcode = getIntent().getStringExtra("barcode");
             if (barcode != null) item.barcode = barcode;
+            if (getIntent().getBooleanExtra(EXTRA_PREORDER, false) && Models.S_OWNED.equals(item.status)) {
+                item.onOrder = true;
+            }
         }
         if (restored == null) trading = item.traded();
 
@@ -242,7 +268,9 @@ public class ItemFormActivity extends BaseActivity {
                 + "|" + new java.util.TreeMap<>(item.values) + "|" + item.soldAt + "|" + item.morePhotos
                 + "|" + item.receiptPhoto + "|" + item.store + "|" + item.location + "|" + trading
                 + "|" + item.tradeWith + "|" + item.tradeFrom + "|" + item.barcode + "|" + item.expiresAt
-                + "|" + item.giftFrom + "|" + item.giftNote + "|" + item.tags;
+                + "|" + item.giftFrom + "|" + item.giftNote + "|" + item.tags + "|" + item.onOrder
+                + "|" + item.deposit + "|" + item.payDue + "|" + item.arriveEta + "|" + item.extras
+                + "|" + item.waitUntil + "|" + item.heir + "|" + item.heirNote;
     }
 
     private boolean isDirty() {
@@ -284,8 +312,10 @@ public class ItemFormActivity extends BaseActivity {
         form.removeAllViews();
         getters.clear();
         etName = etPrice = etTarget = etNote = etSold = etLocation = etTradeWith = etTradeFrom = etBarcode = null;
-        etGiftFrom = etGiftNote = etTags = null;
+        etGiftFrom = etGiftNote = etTags = etDeposit = etHeir = etHeirNote = null;
         budgetHint = null;
+        streakHint = null;
+        extrasBox = null;
         Collection cur = current();
         boolean wish = Models.S_WISHLIST.equals(item.status);
 
@@ -322,6 +352,11 @@ public class ItemFormActivity extends BaseActivity {
             // barang yang baru dijual: tanggal jualnya diisi hari ini, masih bisa diganti
             if (Models.S_SOLD.equals(st[i]) && !Models.S_SOLD.equals(savedStatus) && item.soldAt == 0) {
                 item.soldAt = System.currentTimeMillis();
+            }
+            // barang yang baru dijadikan incaran mendapat masa tunggu bawaan
+            if (Models.S_WISHLIST.equals(st[i]) && !Models.S_WISHLIST.equals(item.status) && item.waitUntil == 0) {
+                item.waitUntil = WishWait.until(System.currentTimeMillis(),
+                        Prefs.wishWaitDays(this));
             }
             item.status = st[i];
             buildForm();
@@ -373,6 +408,8 @@ public class ItemFormActivity extends BaseActivity {
                 }
             }), toolParams());
             form.addView(tools, Ui.fullWidth(this, 50, 10));
+            form.addView(Ui.button(this, "Saran koleksi dan tag dari foto", 1, v -> suggestFromPhoto()),
+                    Ui.fullWidth(this, 50, 10));
         }
         removePhoto = Ui.button(this, "Hapus foto", 1, v -> {
             ItemPhotos.removeCover(item);
@@ -396,6 +433,19 @@ public class ItemFormActivity extends BaseActivity {
             form.addView(budgetHint, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT));
         }
+        noBuy = null;
+        int target = Prefs.noBuyTarget(this);
+        if (!wish && target > 0 && (savedItem == null || Models.S_WISHLIST.equals(savedItem.status))) {
+            int current = NoBuy.streak(repo.purchaseDates(), System.currentTimeMillis(),
+                    java.util.TimeZone.getDefault())[0];
+            if (current > 0) {
+                noBuy = new int[]{current, target};
+                streakHint = new TextView(this, null, 0, R.style.Neo_Label);
+                streakHint.setTextSize(10);
+                form.addView(streakHint, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+        }
         if (!wish) {
             boolean hasReceipt = item.receiptPhoto != null && !item.receiptPhoto.isEmpty();
             form.addView(Ui.button(this, hasReceipt ? "Baca ulang foto nota" : "Isi dari foto nota", 1,
@@ -406,7 +456,9 @@ public class ItemFormActivity extends BaseActivity {
             etTarget = input("Rp 0", item.targetPrice == 0 ? ""
                     : String.format(new java.util.Locale("id", "ID"), "%,d", item.targetPrice), InputType.TYPE_CLASS_NUMBER);
             etTarget.addTextChangedListener(new MoneyWatcher(etTarget, null));
+            addWait();
         }
+        if (Models.S_OWNED.equals(item.status)) addPreOrder();
         if (Models.S_SOLD.equals(item.status)) {
             form.addView(Ui.label(this, "Dilepas dengan cara"));
             List<String> ways = new ArrayList<>();
@@ -447,6 +499,16 @@ public class ItemFormActivity extends BaseActivity {
             updatePreview();
         }));
 
+        // Kelengkapan: dus, nota, aksesori. Ikut menambah skor dan tertulis di iklan jual
+        if (!wish) {
+            form.addView(Ui.label(this, "Kelengkapan (ketuk untuk menandai ada)"));
+            extrasBox = new LinearLayout(this);
+            extrasBox.setOrientation(LinearLayout.VERTICAL);
+            form.addView(extrasBox, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            buildExtras();
+        }
+
         // Tingkat kelangkaan: otomatis dari skor, atau diatur sendiri
         form.addView(Ui.label(this, "Tingkat kelangkaan"));
         List<String> tiers = new ArrayList<>();
@@ -459,7 +521,8 @@ public class ItemFormActivity extends BaseActivity {
 
         // Tanggal beli
         if (!wish) {
-            form.addView(Ui.label(this, "Tanggal beli"));
+            form.addView(Ui.label(this, item.onOrder && Models.S_OWNED.equals(item.status) ? "Tanggal pesan"
+                    : "Tanggal beli"));
             form.addView(dateButton(item.acquiredAt, true, ms -> {
                 item.acquiredAt = ms;
                 updatePreview();
@@ -524,6 +587,9 @@ public class ItemFormActivity extends BaseActivity {
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         addTagSuggestions();
 
+        // Rencana pewarisan: nanti barang ini untuk siapa
+        if (Models.S_OWNED.equals(item.status)) addHeir();
+
         // Catatan
         form.addView(Ui.label(this, "Catatan"));
         etNote = input("Opsional: tempat beli, cerita di baliknya, dll.", item.note, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -533,6 +599,313 @@ public class ItemFormActivity extends BaseActivity {
         etNote.setPadding(dp(14), dp(12), dp(14), dp(12));
 
         updatePreview();
+    }
+
+    /** Barang yang sudah dibeli tetapi masih dipesan: uang muka, pelunasan, dan perkiraan tiba. */
+    private void addPreOrder() {
+        form.addView(Ui.label(this, "Barangnya sudah di tangan?"));
+        List<String> ways = new ArrayList<>();
+        ways.add("Sudah di tangan");
+        ways.add("Masih dipesan (PO)");
+        form.addView(chipGroup(ways, item.onOrder ? 1 : 0, false, i -> {
+            syncFromViews();
+            item.onOrder = i == 1;
+            buildForm();
+        }));
+        if (!item.onOrder) return;
+        form.addView(Ui.label(this, "Sudah dibayar (uang muka atau cicilan)"));
+        etDeposit = input("Rp 0", item.deposit == 0 ? ""
+                : String.format(new java.util.Locale("id", "ID"), "%,d", item.deposit), InputType.TYPE_CLASS_NUMBER);
+        etDeposit.addTextChangedListener(new MoneyWatcher(etDeposit, null));
+        form.addView(Ui.label(this, "Pelunasan paling lambat (opsional)"));
+        form.addView(dateButton(item.payDue, false, ms -> {
+            syncFromViews();
+            item.payDue = ms;
+            buildForm();
+        }));
+        if (item.payDue > 0) form.addView(clearChip("Hapus tanggal pelunasan", () -> item.payDue = 0));
+        form.addView(Ui.label(this, "Perkiraan tiba (opsional)"));
+        form.addView(dateButton(item.arriveEta, false, ms -> {
+            syncFromViews();
+            item.arriveEta = ms;
+            buildForm();
+        }));
+        if (item.arriveEta > 0) form.addView(clearChip("Hapus perkiraan tiba", () -> item.arriveEta = 0));
+    }
+
+    /** Chip kecil untuk mengosongkan satu tanggal opsional. */
+    private View clearChip(String text, Runnable clear) {
+        FlowLayout row = new FlowLayout(this);
+        row.addView(Ui.chip(this, text, false, v -> {
+            syncFromViews();
+            clear.run();
+            buildForm();
+        }));
+        return row;
+    }
+
+    /** Masa tunggu barang incaran sebelum boleh dibeli. Pilihan terakhir dipakai lagi untuk incaran berikutnya. */
+    private void addWait() {
+        form.addView(Ui.label(this, "Tunggu dulu sebelum membeli"));
+        int[] choices = WishWait.CHOICES;
+        List<String> labels = new ArrayList<>();
+        int sel = item.waitUntil == 0 ? 0 : -1;
+        for (int d : choices) labels.add(WishWait.label(d));
+        form.addView(chipGroup(labels, sel, false, i -> {
+            syncFromViews();
+            item.waitUntil = WishWait.until(System.currentTimeMillis(), choices[i]);
+            Prefs.setWishWaitDays(this, choices[i]);
+            buildForm();
+        }));
+        TextView hint = new TextView(this, null, 0, R.style.Neo_Label);
+        hint.setTextSize(10);
+        hint.setText((item.waitUntil > 0 ? "Menunggu sampai " + Fmt.date(item.waitUntil)
+                + ". Setelah itu kamu ditanya apakah masih mau."
+                : "Tanpa masa tunggu. Pilih supaya tidak membeli karena terbawa suasana.")
+                .toUpperCase(java.util.Locale.ROOT));
+        form.addView(hint);
+    }
+
+    /** Chip kelengkapan barang: terpilih berarti ada. Tekan lama untuk membuang dari daftar. */
+    private void buildExtras() {
+        if (extrasBox == null) return;
+        extrasBox.removeAllViews();
+        FlowLayout have = new FlowLayout(this);
+        List<Extras.Part> parts = Extras.parse(item.extras);
+        for (Extras.Part p : parts) {
+            TextView chip = Ui.chip(this, p.name, p.have, null);
+            chip.setOnClickListener(v -> {
+                item.extras = Extras.set(item.extras, p.name, !p.have);
+                // dibangun ulang supaya ringkasan "n dari m ada" ikut berubah
+                buildExtras();
+                updatePreview();
+            });
+            chip.setOnLongClickListener(v -> {
+                item.extras = Extras.remove(item.extras, p.name);
+                buildExtras();
+                updatePreview();
+                return true;
+            });
+            chip.setContentDescription(p.name + (p.have ? ", ada" : ", tidak ada")
+                    + ". Ketuk untuk mengganti, tekan lama untuk membuang.");
+            have.addView(chip);
+        }
+        if (!parts.isEmpty()) extrasBox.addView(have);
+        FlowLayout add = new FlowLayout(this);
+        if (parts.size() < Extras.MAX) {
+            for (String s : Extras.suggestions(current().template)) {
+                boolean known = false;
+                for (Extras.Part p : parts) if (p.name.equalsIgnoreCase(s)) known = true;
+                if (known) continue;
+                add.addView(Ui.chip(this, "+ " + s, false, v -> {
+                    item.extras = Extras.add(item.extras, s, true);
+                    buildExtras();
+                    updatePreview();
+                }));
+            }
+            add.addView(Ui.chip(this, "+ Lainnya", false, v -> addExtraSheet()));
+        }
+        extrasBox.addView(add);
+        TextView hint = new TextView(this, null, 0, R.style.Neo_Label);
+        hint.setTextSize(10);
+        String sum = Extras.summary(item.extras);
+        hint.setText((sum.isEmpty() ? "Catat dus, nota, dan aksesori. Barang lengkap mendapat skor lebih tinggi."
+                : sum + " · tekan lama untuk membuang").toUpperCase(java.util.Locale.ROOT));
+        extrasBox.addView(hint);
+    }
+
+    private void addExtraSheet() {
+        NeoSheet s = new NeoSheet(this, "Kelengkapan lain");
+        EditText name = new EditText(this, null, 0, R.style.Neo_Input);
+        name.setHint("Misalnya Strap kulit");
+        name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        s.body().addView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+        s.addButton("Tambah, ada", 0, () -> {
+            item.extras = Extras.add(item.extras, name.getText().toString(), true);
+            buildExtras();
+            updatePreview();
+        });
+        s.addButton("Tambah, tidak ada", 1, () -> {
+            item.extras = Extras.add(item.extras, name.getText().toString(), false);
+            buildExtras();
+            updatePreview();
+        });
+        s.addButton("Batal", 1, null);
+        s.show();
+    }
+
+    /** Nanti barang ini untuk siapa, dengan nama yang pernah dipakai sebagai pilihan cepat. */
+    private void addHeir() {
+        form.addView(Ui.label(this, "Nanti untuk siapa (rencana pewarisan, opsional)"));
+        etHeir = input("Misalnya Adik", item.heir, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        List<String[]> known = repo.heirs();
+        if (!known.isEmpty()) {
+            FlowLayout chips = new FlowLayout(this);
+            for (int i = 0; i < Math.min(6, known.size()); i++) {
+                String who = known.get(i)[0];
+                chips.addView(Ui.chip(this, who, who.equalsIgnoreCase(item.heir), v -> {
+                    if (etHeir == null) return;
+                    etHeir.setText(who);
+                    etHeir.setSelection(who.length());
+                }));
+            }
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            cl.topMargin = dp(8);
+            form.addView(chips, cl);
+        }
+        form.addView(Ui.label(this, "Pesan untuk penerimanya (opsional)"));
+        etHeirNote = input("Misalnya Rawat baik-baik, ini kamera pertamaku", item.heirNote,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+    }
+
+    /**
+     * Barang yang dibeli sekarang memutus tantangan tidak belanja. Hadiah, harga kosong, dan tanggal beli sebelum
+     * belanja terakhir atau di masa depan tidak memutusnya.
+     */
+    private void updateStreakHint() {
+        if (streakHint == null || noBuy == null) return;
+        long now = System.currentTimeMillis();
+        int ago = id.kurasi.app.util.CareDue.daysLeft(now, item.acquiredAt, java.util.TimeZone.getDefault());
+        boolean counts = item.price > 0 && item.giftFrom.trim().isEmpty() && item.acquiredAt > 0
+                && item.acquiredAt <= now && ago < noBuy[0];
+        streakHint.setVisibility(counts ? View.VISIBLE : View.GONE);
+        streakHint.setText(("Tantangan " + noBuy[0] + " hari tanpa belanja mulai lagi dari nol")
+                .toUpperCase(java.util.Locale.ROOT));
+    }
+
+    /** Tebak koleksi dan tag dari foto sampul dengan ML Kit, lalu pilih mana yang dipakai. */
+    private void suggestFromPhoto() {
+        if (busy || item.photo.isEmpty()) return;
+        busy = true;
+        toast("Mengenali isi foto…");
+        Vision.labels(this, item.photo, this::toast,
+                new Vision.Done<List<String>>() {
+                    @Override
+                    public void ok(List<String> labels) {
+                        busy = false;
+                        if (isFinishing() || isDestroyed()) return;
+                        showSuggestion(PhotoLabels.suggest(labels));
+                    }
+
+                    @Override
+                    public void fail(String message) {
+                        busy = false;
+                        toast(message);
+                    }
+                });
+    }
+
+    private void showSuggestion(PhotoLabels.Suggestion sug) {
+        syncFromViews();
+        Collection match = PhotoLabels.collectionFor(sug.template, cols);
+        List<String> mine = Tags.list(item.tags);
+        List<String> fresh = new ArrayList<>();
+        for (String t : sug.tags) if (!mine.contains(t)) fresh.add(t);
+        boolean moveTo = match != null && match.id != item.collectionId;
+        NeoSheet s = new NeoSheet(this, "Saran dari foto");
+        if (!moveTo && fresh.isEmpty()) {
+            TextView none = new TextView(this, null, 0, R.style.Neo_Body);
+            none.setText(sug.tags.isEmpty() ? "Isi fotonya belum dikenali. Coba foto barangnya lebih dekat dengan latar polos."
+                    : "Saran dari foto ini sudah terpasang semua.");
+            none.setTextSize(14);
+            s.body().addView(none);
+            s.addButton("Oke", 0, null).show();
+            return;
+        }
+        boolean[] useCol = {moveTo};
+        if (moveTo) {
+            s.body().addView(Ui.label(this, "Koleksi"));
+            FlowLayout row = new FlowLayout(this);
+            TextView chip = Ui.chip(this, "Pindah ke " + match.name, true, null);
+            chip.setOnClickListener(v -> {
+                useCol[0] = !useCol[0];
+                chip.setSelected(useCol[0]);
+            });
+            row.addView(chip);
+            s.body().addView(row);
+        }
+        List<String> picked = new ArrayList<>(fresh);
+        if (!fresh.isEmpty()) {
+            s.body().addView(Ui.label(this, "Tag"));
+            FlowLayout row = new FlowLayout(this);
+            for (String t : fresh) {
+                TextView chip = Ui.chip(this, "#" + t, true, null);
+                chip.setOnClickListener(v -> {
+                    if (picked.remove(t)) chip.setSelected(false);
+                    else {
+                        picked.add(t);
+                        chip.setSelected(true);
+                    }
+                });
+                row.addView(chip);
+            }
+            s.body().addView(row);
+        }
+        s.addButton("Pakai yang terpilih", 0, () -> {
+            syncFromViews();
+            String tags = item.tags;
+            for (String t : picked) tags = Tags.add(tags, t);
+            item.tags = tags;
+            if (useCol[0]) {
+                item.collectionId = match.id;
+                item.setId = 0;
+            }
+            buildForm();
+        });
+        s.addButton("Batal", 1, null);
+        s.show();
+    }
+
+    /** Foto sampul baru dibandingkan dengan sampul kartu lain; kalau mirip, tawarkan membuka kartu itu. */
+    private void checkSimilar(String path) {
+        if (path == null || path.isEmpty() || path.equals(checkedPhoto)) return;
+        checkedPhoto = path;
+        long self = item.id;
+        android.content.Context app = getApplicationContext();
+        io.execute(() -> {
+            List<Item> found = SimilarPhotos.find(app, path, self, 3);
+            if (found.isEmpty()) return;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || !path.equals(item.photo)) return;
+                similarSheet(found);
+            });
+        });
+    }
+
+    private void similarSheet(List<Item> found) {
+        NeoSheet s = new NeoSheet(this, "Sepertinya sudah punya");
+        TextView info = new TextView(this, null, 0, R.style.Neo_Body);
+        info.setText(found.size() == 1 ? "Foto ini mirip sekali dengan sampul kartu yang sudah ada."
+                : "Foto ini mirip sekali dengan sampul " + found.size() + " kartu yang sudah ada.");
+        info.setTextSize(14);
+        s.body().addView(info);
+        for (Item it : found) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBaselineAligned(false);
+            row.setBackground(Neo.flat(this, Neo.PAPER, 14));
+            row.setPadding(dp(8), dp(8), dp(12), dp(8));
+            row.addView(Ui.thumb(this, it.photo), new LinearLayout.LayoutParams(dp(52), dp(52)));
+            TextView name = new TextView(this, null, 0, R.style.Neo_Body);
+            name.setText(it.name + "\n" + it.code + " · " + (Models.S_WISHLIST.equals(it.status) ? "wishlist"
+                    : Models.S_SOLD.equals(it.status) ? "terjual" : "dimiliki"));
+            name.setTextSize(14);
+            LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            nl.setMarginStart(dp(10));
+            row.addView(name, nl);
+            row.setOnClickListener(v -> {
+                s.dismiss();
+                startActivity(new Intent(this, CardActivity.class).putExtra("id", it.id));
+            });
+            row.setContentDescription(it.name + ", ketuk untuk membuka kartunya");
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            rl.topMargin = dp(10);
+            s.body().addView(row, rl);
+        }
+        s.addButton("Lanjut mengisi", 0, null);
+        s.show();
     }
 
     /** Kolom lokasi simpan dengan pilihan cepat dari lokasi yang sudah pernah dipakai. */
@@ -685,6 +1058,9 @@ public class ItemFormActivity extends BaseActivity {
         if (etGiftFrom != null) item.giftFrom = etGiftFrom.getText().toString().trim();
         if (etGiftNote != null) item.giftNote = etGiftNote.getText().toString().trim();
         if (etTags != null) item.tags = etTags.getText().toString().trim();
+        if (etDeposit != null) item.deposit = Fmt.parseMoney(etDeposit.getText());
+        if (etHeir != null) item.heir = etHeir.getText().toString().trim();
+        if (etHeirNote != null) item.heirNote = etHeirNote.getText().toString().trim();
         // dijual biasa: catatan tukarnya dikosongkan. Harga jual yang sudah diketik tetap disimpan di sini
         // supaya kembali saat pilihan diganti lagi ke Dijual; Repo yang membuangnya untuk barang ditukar.
         if (!trading) {
@@ -700,13 +1076,15 @@ public class ItemFormActivity extends BaseActivity {
         Collection cur = current();
         long value = Models.S_WISHLIST.equals(item.status) || valueFollowsPrice || item.value <= 0
                 ? item.price : item.value;
-        item.score = Rarity.withOverride(Rarity.score(value, item.condition, item.acquiredAt), item.tierOverride);
+        item.score = Rarity.withOverride(Rarity.score(value, item.condition, item.acquiredAt,
+                Extras.bonus(item.extras)), item.tierOverride);
         String codeBackup = item.code;
         if (item.code.isEmpty()) item.code = cur.prefix + "-NEW";
         CardRenderer.Data d = CardRenderer.Data.from(this, item, cur);
         item.code = codeBackup;
         preview.setData(d);
         updateBudgetHint();
+        updateStreakHint();
 
         Rarity tier = Rarity.of(item.score);
         tierBar.removeAllViews();
@@ -759,6 +1137,24 @@ public class ItemFormActivity extends BaseActivity {
             return;
         }
 
+        // incaran yang masa tunggunya belum selesai dibeli sekarang: ingatkan sekali
+        if (!waitConfirmed && savedItem != null && Models.S_WISHLIST.equals(savedItem.status)
+                && Models.S_OWNED.equals(item.status)
+                && WishWait.waiting(savedItem.waitUntil, System.currentTimeMillis(), java.util.TimeZone.getDefault())) {
+            TextView info = new TextView(this, null, 0, R.style.Neo_Body);
+            info.setText("Kamu memasang masa tunggu sampai " + Fmt.date(savedItem.waitUntil) + " ("
+                    + WishWait.text(savedItem.waitUntil, System.currentTimeMillis(), java.util.TimeZone.getDefault())
+                    + "). Masih yakin membelinya sekarang?");
+            info.setTextSize(14);
+            NeoSheet sheet = new NeoSheet(this, "Masa tunggu belum selesai");
+            sheet.body().addView(info);
+            sheet.addButton("Ya, sudah yakin", 0, () -> {
+                waitConfirmed = true;
+                save();
+            }).addButton("Tunggu dulu", 1, null).show();
+            return;
+        }
+
         // belanja bulan ini melewati batas: tanyakan sekali, lalu lanjut ke pemeriksaan berikutnya
         if (!budgetConfirmed && budgetOver() != null) {
             long[] b = budgetOver();
@@ -777,6 +1173,16 @@ public class ItemFormActivity extends BaseActivity {
             return;
         }
 
+        // koleksi yang diberi batas isi sudah penuh: tawarkan barang yang paling jarang dipakai untuk dilepas
+        if (!capacityConfirmed && entersCollection()) {
+            Collection target = current();
+            int count = repo.ownedIn(target.id, item.id);
+            if (Capacity.over(count, target.maxItems, 1)) {
+                capacitySheet(target, count);
+                return;
+            }
+        }
+
         // salinan memang bernama sama, jadi tidak perlu ditanyakan
         Item twin = !editing && !getIntent().hasExtra(EXTRA_COPY) ? repo.sameName(item.collectionId, item.name) : null;
         if (twin != null) {
@@ -793,6 +1199,40 @@ public class ItemFormActivity extends BaseActivity {
             return;
         }
         store();
+    }
+
+    /** Barang ini baru masuk ke koleksinya sebagai barang dimiliki: baru, baru dibeli dari wishlist, atau dipindah. */
+    private boolean entersCollection() {
+        if (!Models.S_OWNED.equals(item.status)) return false;
+        return savedItem == null || !Models.S_OWNED.equals(savedItem.status)
+                || savedItem.collectionId != item.collectionId;
+    }
+
+    private void capacitySheet(Collection target, int count) {
+        List<Item> owned = new ArrayList<>();
+        for (Item it : repo.items(target.id, Models.S_OWNED, null)) if (it.id != item.id && !it.onOrder) owned.add(it);
+        List<Item> least = Capacity.leastUsed(owned, repo.usageSummary(), 3);
+        NeoSheet sheet = new NeoSheet(this, "Koleksi sudah penuh");
+        TextView info = new TextView(this, null, 0, R.style.Neo_Body);
+        StringBuilder sb = new StringBuilder(target.name + " sudah berisi " + count + " dari batas "
+                + target.maxItems + " barang.");
+        if (!least.isEmpty()) {
+            sb.append(" Yang paling jarang dipakai:");
+            for (Item it : least) sb.append("\n• ").append(it.name);
+            sb.append("\n\nSatu masuk, satu keluar? Lepas salah satunya dari kartunya.");
+        }
+        info.setText(sb);
+        info.setTextSize(14);
+        sheet.body().addView(info);
+        sheet.addButton("Tetap simpan", 0, () -> {
+            capacityConfirmed = true;
+            save();
+        });
+        if (!least.isEmpty()) {
+            sheet.addButton("Lihat " + least.get(0).name, 1, () ->
+                    startActivity(new Intent(this, CardActivity.class).putExtra("id", least.get(0).id)));
+        }
+        sheet.addButton("Kembali mengisi", 1, null).show();
     }
 
     /** {belanja bulan ini, batas, tambahan dari barang ini} kalau menyimpan membuatnya melewati batas; selain itu null. */
@@ -969,7 +1409,7 @@ public class ItemFormActivity extends BaseActivity {
         busy = true;
         toast("Memisahkan barang dari latarnya…");
         String source = item.photo;
-        id.kurasi.app.util.Vision.cutout(this, source, this::toast, new id.kurasi.app.util.Vision.Done<String>() {
+        Vision.cutout(this, source, this::toast, new Vision.Done<String>() {
             @Override
             public void ok(String path) {
                 busy = false;
@@ -1084,6 +1524,7 @@ public class ItemFormActivity extends BaseActivity {
         item.photo = path;
         // dibangun ulang karena deretan foto lain baru muncul setelah ada sampul
         buildForm();
+        checkSimilar(path);
     }
 
     @Override

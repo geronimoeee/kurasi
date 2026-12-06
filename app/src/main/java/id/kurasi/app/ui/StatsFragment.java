@@ -71,7 +71,9 @@ public class StatsFragment extends ScreenFragment implements Refreshable {
     private void build() {
         content.removeAllViews();
         hidden = Prefs.hideValue(ctx());
-        long spend = repo.totalSpend(), value = repo.totalValue();
+        // biaya perawatan dan servis ikut dihitung sebagai pengeluaran dan modal
+        long costs = repo.allCosts();
+        long spend = repo.totalSpend() + costs, value = repo.totalValue();
         int owned = repo.ownedCount();
 
         // judul
@@ -122,7 +124,7 @@ public class StatsFragment extends ScreenFragment implements Refreshable {
         total.addView(big);
         String delta = "";
         // persentase membandingkan nilai sekarang dengan modal barang yang masih dimiliki
-        long keptSpend = repo.ownedSpend();
+        long keptSpend = repo.ownedSpend() + repo.ownedCosts();
         if (keptSpend > 0) {
             int pct = Math.round((value - keptSpend) * 100f / keptSpend);
             delta = " (" + (pct >= 0 ? "+" : "") + pct + "%)";
@@ -131,6 +133,12 @@ public class StatsFragment extends ScreenFragment implements Refreshable {
         sub.setText(hidden ? "NILAI DISEMBUNYIKAN"
                 : "NILAI SEKARANG " + Fmt.rpJt(value).toUpperCase(java.util.Locale.ROOT) + delta);
         total.addView(sub);
+        TextView costLine = null;
+        if (costs > 0 && !hidden) {
+            costLine = new TextView(ctx(), null, 0, R.style.Neo_Mono);
+            costLine.setText(("Termasuk biaya perawatan " + Fmt.rpJt(costs)).toUpperCase(java.util.Locale.ROOT));
+            total.addView(costLine);
+        }
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tl.topMargin = dp(16);
         // panggung gelap: teks terang, sama dengan panel di Binder
@@ -138,11 +146,13 @@ public class StatsFragment extends ScreenFragment implements Refreshable {
         n.setTextColor(Neo.STAGE_TEXT);
         u.setTextColor(Neo.STAGE_TEXT);
         sub.setTextColor(Neo.STAGE_MUTED);
+        if (costLine != null) costLine.setTextColor(Neo.STAGE_MUTED);
         content.addView(total, tl);
 
         buildAnalyticsLink();
         buildSold();
         buildLimit();
+        buildNoBuy();
         buildPerCollection();
         buildMonthly();
         buildCounters();
@@ -245,6 +255,79 @@ public class StatsFragment extends ScreenFragment implements Refreshable {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(18);
         content.addView(box, lp);
+    }
+
+    /** Tantangan tidak belanja: hari sejak pembelian terakhir menuju target, dan rekornya. */
+    private void buildNoBuy() {
+        int target = Prefs.noBuyTarget(ctx());
+        int[] streak = id.kurasi.app.util.NoBuy.streak(repo.purchaseDates(), System.currentTimeMillis(),
+                java.util.TimeZone.getDefault());
+        LinearLayout box = new LinearLayout(ctx());
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(Neo.flat(ctx(), Neo.PAPER, 18));
+        box.setPadding(dp(14), dp(12), dp(14), dp(14));
+        box.setOnClickListener(v -> noBuySheet());
+
+        LinearLayout top = new LinearLayout(ctx());
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = new TextView(ctx(), null, 0, R.style.Neo_Mono);
+        t.setText(target > 0 ? "TANTANGAN " + target + " HARI TANPA BELANJA" : "TANTANGAN TIDAK BELANJA");
+        top.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        boolean reached = target > 0 && streak[0] >= target;
+        if (reached) {
+            TextView tag = new TextView(ctx(), null, 0, R.style.Neo_Mono);
+            tag.setText("TERCAPAI");
+            tag.setBackground(Neo.flat(ctx(), Neo.MINT, 99));
+            tag.setTextColor(Neo.ON_FILL);
+            tag.setPadding(dp(8), dp(1), dp(8), dp(1));
+            top.addView(tag);
+        }
+        box.addView(top);
+
+        if (target > 0) {
+            int pct = id.kurasi.app.util.NoBuy.progress(streak[0], target);
+            box.addView(progress(pct, reached ? Neo.MINT : Neo.SKY), barParams(10));
+            TextView s = new TextView(ctx(), null, 0, R.style.Neo_Label);
+            String line = id.kurasi.app.util.NoBuy.text(streak[0]);
+            if (streak[1] > 0) line += " · rekor " + streak[1] + " hari";
+            s.setText(line.toUpperCase(java.util.Locale.ROOT));
+            box.addView(s);
+        } else {
+            TextView s = new TextView(ctx(), null, 0, R.style.Neo_Body);
+            s.setText("Ketuk untuk memasang target hari tanpa membeli barang baru. Hadiah tidak dihitung, "
+                    + "dan kamu diberi tahu saat targetnya tercapai.");
+            s.setTextSize(13);
+            box.addView(s);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(12);
+        content.addView(box, lp);
+    }
+
+    private void noBuySheet() {
+        NeoSheet s = new NeoSheet(ctx(), "Tantangan tidak belanja");
+        s.body().addView(Ui.label(ctx(), "Target hari tanpa belanja"));
+        int cur = Prefs.noBuyTarget(ctx());
+        id.kurasi.app.ui.view.FlowLayout chips = new id.kurasi.app.ui.view.FlowLayout(ctx());
+        for (int d : id.kurasi.app.util.NoBuy.CHOICES) {
+            chips.addView(Ui.chip(ctx(), id.kurasi.app.util.NoBuy.label(d), d == cur, v -> {
+                Prefs.setNoBuyTarget(ctx(), d);
+                s.dismiss();
+                build();
+            }));
+        }
+        s.body().addView(chips);
+        TextView info = new TextView(ctx(), null, 0, R.style.Neo_Body);
+        info.setText("Hitungannya dari tanggal beli barang terakhir yang dicatat, jadi tidak perlu dicatat terpisah. "
+                + "Barang yang kamu beli memutus tantangan; hadiah dan incaran tidak.");
+        info.setTextSize(13);
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        il.topMargin = dp(10);
+        s.body().addView(info, il);
+        s.addButton("Tutup", 1, null);
+        s.show();
     }
 
     private LinearLayout.LayoutParams barParams(int topDp) {

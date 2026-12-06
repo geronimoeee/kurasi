@@ -14,8 +14,11 @@ import java.util.List;
 import id.kurasi.app.R;
 import id.kurasi.app.data.Models.SetDef;
 import id.kurasi.app.data.Repo;
+import id.kurasi.app.ui.view.FlowLayout;
 import id.kurasi.app.util.Neo;
 import id.kurasi.app.util.Rarity;
+import id.kurasi.app.util.SetMembers;
+import id.kurasi.app.widget.KurasiWidget;
 
 /** Level kolektor (XP), lencana, dan progres set. */
 public class AchievementsActivity extends ScrollScreenActivity {
@@ -150,6 +153,7 @@ public class AchievementsActivity extends ScrollScreenActivity {
 
         // progres set
         content.addView(Ui.label(this, "Progres set"));
+        java.util.Map<String, Long> wished = repo.wishlistByName();
         for (SetDef s : sets) {
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
@@ -176,15 +180,109 @@ public class AchievementsActivity extends ScrollScreenActivity {
             LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(14));
             pl.topMargin = dp(6);
             card.addView(tr, pl);
+            ghosts(card, s, wished);
             content.addView(card, wrapTop(10));
         }
         if (sets.isEmpty()) {
             TextView e = new TextView(this, null, 0, R.style.Neo_Body);
-            e.setText("Set adalah kumpulan item yang ingin kamu lengkapi, misalnya satu seri buku. Buat set, lalu pilih set itu saat menambah item.");
+            e.setText("Set adalah kumpulan item yang ingin kamu lengkapi, misalnya satu seri buku. Buat set, "
+                    + "tulis isinya, lalu pilih set itu saat menambah item. Yang belum kamu punya tampil sebagai "
+                    + "kartu bayangan.");
             e.setTextSize(13);
             content.addView(e, wrapTop(6));
         }
         content.addView(Ui.button(this, "+ Set baru", 1, v -> setSheet(null)), Ui.fullWidth(this, 54, 16));
+    }
+
+    /**
+     * Kartu bayangan: anggota seri yang belum dimiliki, tampil abu-abu. Ketuk untuk memasukkannya ke wishlist, atau
+     * membuka kartunya kalau sudah ada di wishlist.
+     */
+    private void ghosts(LinearLayout card, SetDef s, java.util.Map<String, Long> wished) {
+        List<String> members = SetMembers.parse(s.members);
+        if (members.isEmpty()) return;
+        List<String> missing = SetMembers.missing(members, Repo.get(this).setOwnedNames(s.id));
+        if (missing.isEmpty()) {
+            TextView done = new TextView(this, null, 0, R.style.Neo_Label);
+            done.setText("SEMUA ISI SERI SUDAH KAMU PUNYA");
+            LinearLayout.LayoutParams dl = wrapTop(8);
+            card.addView(done, dl);
+            return;
+        }
+        TextView label = new TextView(this, null, 0, R.style.Neo_Label);
+        label.setText(("Belum punya · " + missing.size()).toUpperCase(java.util.Locale.ROOT));
+        card.addView(label, wrapTop(10));
+        FlowLayout flow = new FlowLayout(this);
+        for (String m : missing) {
+            Long wish = wished.get(SetMembers.key(m));
+            TextView g = new TextView(this, null, 0, R.style.Neo_Body);
+            g.setTextSize(13);
+            g.setText(wish != null ? m + "  ·  WISHLIST" : m);
+            g.setTextColor(Neo.MUTED);
+            g.setBackground(Neo.dashed(this, Neo.BG, 12));
+            g.setPadding(dp(12), dp(8), dp(12), dp(8));
+            g.setMinHeight(dp(44));
+            g.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            gl.setMarginEnd(dp(8));
+            g.setLayoutParams(gl);
+            g.setContentDescription(m + (wish != null ? ", sudah di wishlist. Ketuk untuk membuka."
+                    : ", belum punya. Ketuk untuk memasukkan ke wishlist."));
+            g.setOnClickListener(v -> {
+                if (wish != null) {
+                    startActivity(new android.content.Intent(this, CardActivity.class).putExtra("id", wish));
+                } else {
+                    addWish(s, m);
+                }
+            });
+            flow.addView(g);
+        }
+        card.addView(flow, wrapTop(6));
+    }
+
+    private void addWish(SetDef s, String name) {
+        Repo repo = Repo.get(this);
+        List<id.kurasi.app.data.Models.Collection> cols = repo.collections();
+        if (cols.isEmpty()) {
+            toast("Buat koleksi dulu sebelum menambah wishlist");
+            return;
+        }
+        long[] chosen = {repo.setCollection(s.id)};
+        boolean known = false;
+        for (id.kurasi.app.data.Models.Collection c : cols) if (c.id == chosen[0]) known = true;
+        if (!known) chosen[0] = cols.get(0).id;
+        NeoSheet sheet = new NeoSheet(this, "Tambah ke wishlist?");
+        TextView info = new TextView(this, null, 0, R.style.Neo_Body);
+        info.setTextSize(14);
+        info.setText(name + " dari set " + s.name + " belum kamu punya. Masukkan ke wishlist di koleksi:");
+        sheet.body().addView(info);
+        FlowLayout chips = new FlowLayout(this);
+        List<TextView> all = new java.util.ArrayList<>();
+        for (id.kurasi.app.data.Models.Collection c : cols) {
+            TextView chip = Ui.chip(this, c.name, c.id == chosen[0], null);
+            chip.setOnClickListener(v -> {
+                chosen[0] = c.id;
+                for (TextView t : all) t.setSelected(t == chip);
+            });
+            all.add(chip);
+            chips.addView(chip);
+        }
+        sheet.body().addView(chips, wrapTop(8));
+        sheet.addButton("Tambah ke wishlist", 0, () -> {
+            id.kurasi.app.data.Models.Item it = new id.kurasi.app.data.Models.Item();
+            it.collectionId = chosen[0];
+            it.name = name;
+            it.status = id.kurasi.app.data.Models.S_WISHLIST;
+            it.note = "Melengkapi set " + s.name;
+            it.acquiredAt = System.currentTimeMillis();
+            long id = repo.saveItem(it);
+            KurasiWidget.refresh(this);
+            android.content.Context app = getApplicationContext();
+            Undo.offer(name + " masuk wishlist", () -> Repo.get(app).discardWishlist(id));
+            rebuild();
+            Undo.show(this);
+        }).addButton("Batal", 1, null).show();
     }
 
     private void setActions(SetDef s) {
@@ -216,6 +314,21 @@ public class AchievementsActivity extends ScrollScreenActivity {
         target.setInputType(InputType.TYPE_CLASS_NUMBER);
         if (s.targetCount > 0) target.setText(String.valueOf(s.targetCount));
         sheet.body().addView(target, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+        sheet.body().addView(Ui.label(this, "Isi seri (boleh kosong)"));
+        EditText members = new EditText(this, null, 0, R.style.Neo_Input);
+        members.setHint("Satu nama per baris, misalnya:\nDune\nDune Messiah\nChildren of Dune");
+        members.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        members.setSingleLine(false);
+        members.setMinLines(3);
+        members.setMaxLines(8);
+        members.setGravity(Gravity.TOP | Gravity.START);
+        members.setText(s.members);
+        sheet.body().addView(members, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView tip = new TextView(this, null, 0, R.style.Neo_Label);
+        tip.setText("Yang belum kamu punya tampil sebagai kartu bayangan. Jumlah item ikut naik kalau isinya lebih banyak.");
+        sheet.body().addView(tip, wrapTop(4));
         sheet.addButton("Simpan set", 0, null);
         sheet.body().getChildAt(sheet.body().getChildCount() - 1).setOnClickListener(v -> {
             String n = name.getText().toString().trim();
@@ -229,12 +342,15 @@ public class AchievementsActivity extends ScrollScreenActivity {
                 name.setError("Nama setnya belum diisi");
                 return;
             }
+            List<String> list = SetMembers.parse(members.getText().toString());
+            t = SetMembers.target(t, list);
             if (t <= 0) {
                 target.setError("Jumlah itemnya belum diisi");
                 return;
             }
             s.name = n;
             s.targetCount = t;
+            s.members = SetMembers.join(list);
             Repo.get(this).saveSet(s);
             sheet.dismiss();
             onResume();

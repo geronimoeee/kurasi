@@ -28,7 +28,7 @@ public final class Analytics {
         public final long at, value, cost;
         public final int count;
 
-        Point(long at, long value, long cost, int count) {
+        public Point(long at, long value, long cost, int count) {
             this.at = at;
             this.value = value;
             this.cost = cost;
@@ -204,6 +204,11 @@ public final class Analytics {
 
     /** Ringkasan per tahun beli, terbaru dulu. [items] boleh berisi wishlist; itu dilewati. */
     public static List<Year> years(List<Item> items) {
+        return years(items, null);
+    }
+
+    /** Seperti years(items), tetapi untung penjualan ikut dikurangi biaya perawatan tiap barang. */
+    public static List<Year> years(List<Item> items, Map<Long, Long> costs) {
         Map<Integer, Year> byYear = new java.util.TreeMap<>(Collections.reverseOrder());
         Calendar c = Calendar.getInstance();
         for (Item it : items) {
@@ -214,7 +219,7 @@ public final class Analytics {
                 sale.soldCount++;
                 if (it.soldPrice > 0) {
                     sale.proceeds += it.soldPrice;
-                    sale.profit += it.soldPrice - it.price;
+                    sale.profit += Costs.profit(it.soldPrice, it.price, Costs.of(costs, it.id));
                 }
             }
             if (it.acquiredAt <= 0) continue;

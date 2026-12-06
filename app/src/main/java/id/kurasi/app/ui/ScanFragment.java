@@ -115,6 +115,13 @@ public class ScanFragment extends ScreenFragment {
             showReceipt(receipt);
             return;
         }
+        if (id.kurasi.app.util.Transfer.Ticket.parse(text) != null) {
+            busy = true;
+            scanner.pause();
+            startActivity(new Intent(ctx(), MoveActivity.class).putExtra(MoveActivity.EXTRA_TICKET, text));
+            busy = false;
+            return;
+        }
         String code = QrUtil.parse(text);
         if (code == null) {
             warn("QR ini bukan dari Kurasi. Arahkan ke label QR yang dicetak dari aplikasi ini.");
@@ -148,8 +155,8 @@ public class ScanFragment extends ScreenFragment {
         NeoSheet s = new NeoSheet(ctx(), it.name);
         LinearLayout body = s.body();
         TextView t = new TextView(ctx(), null, 0, R.style.Neo_Mono);
-        boolean owned = Models.S_OWNED.equals(it.status);
-        String status = active != null ? "DIPINJAM " + active.borrower.toUpperCase(java.util.Locale.ROOT) + " · KEMBALI " + Fmt.date(active.dueAt).toUpperCase(java.util.Locale.ROOT)
+        boolean owned = Models.S_OWNED.equals(it.status) && !it.onOrder;
+        String status = it.onOrder && Models.S_OWNED.equals(it.status) ? "DIPESAN, BELUM DATANG" : active != null ? "DIPINJAM " + active.borrower.toUpperCase(java.util.Locale.ROOT) + " · KEMBALI " + Fmt.date(active.dueAt).toUpperCase(java.util.Locale.ROOT)
                 : owned ? (it.location.isEmpty() ? "DIMILIKI · DI RAK"
                 : "DISIMPAN DI " + it.location.toUpperCase(java.util.Locale.ROOT)) : Models.S_SOLD.equals(it.status) ? "SUDAH TERJUAL" : "MASIH DI WISHLIST";
         t.setText(it.code + " · " + Rarity.of(it.score).label + "\n" + status);

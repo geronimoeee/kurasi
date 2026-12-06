@@ -33,6 +33,7 @@ final class SaleAdSheet {
         SaleAd.Input in = new SaleAd.Input();
         in.name = item.name;
         in.condition = item.condition;
+        in.extras = item.extras;
         in.acquiredAt = item.acquiredAt;
         in.note = item.note;
         in.nego = true;

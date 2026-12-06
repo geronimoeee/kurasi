@@ -29,7 +29,8 @@ import id.kurasi.app.util.Updater;
 import id.kurasi.app.widget.KurasiWidget;
 
 /**
- * Pemeriksaan harian: pinjaman jatuh tempo, garansi hampir habis, batas pengeluaran bulanan, dan cadangan data.
+ * Pemeriksaan harian: pinjaman jatuh tempo, garansi hampir habis, batas pengeluaran bulanan, pelunasan dan kedatangan
+ * pre-order, masa tunggu wishlist, tantangan tidak belanja, dan cadangan data. Penyusutan nilai juga dijalankan di sini.
  * Tiap pengingat hanya dikirim sekali per hari/tahap supaya tidak berulang. Pengingat yang gagal tampil
  * (misalnya izin notifikasi ditolak) tidak ditandai, jadi dicoba lagi di pemeriksaan berikutnya.
  */
@@ -57,6 +58,8 @@ public class ReminderWorker extends Worker {
         Context c = getApplicationContext();
         Repo.get(c).refreshScores();
         Repo.get(c).purgeTrash(System.currentTimeMillis());
+        // penyusutan nilai per koleksi tetap jalan walau notifikasi dimatikan
+        Repo.get(c).applyDepreciation(System.currentTimeMillis());
         KurasiWidget.refresh(c);
         // cadangan otomatis tetap jalan walau notifikasi dimatikan
         if (AutoBackup.runIfDue(c) == AutoBackup.Outcome.FAILED) {
@@ -164,6 +167,46 @@ public class ReminderWorker extends Worker {
             String key = "exp_" + it.id + "_" + day.format(new java.util.Date(it.expiresAt)) + "_" + stage;
             if (Prefs.wasNotified(c, key)) continue;
             if (Notifier.expiry(c, it, left)) Prefs.markNotified(c, key);
+        }
+
+        // pelunasan pre-order: tiga hari sebelum, pada harinya, dan sekali setelah lewat; dikunci ke tanggalnya
+        for (Item it : repo.payDueBefore(now + (id.kurasi.app.util.PreOrder.PAY_WARN_DAYS + 1) * DAY)) {
+            int left = id.kurasi.app.util.PreOrder.daysLeft(it.payDue, now, tz);
+            String stage = id.kurasi.app.util.PreOrder.payStage(left);
+            if (stage == null) continue;
+            String key = "po_pay_" + it.id + "_" + day.format(new java.util.Date(it.payDue)) + "_" + stage;
+            if (Prefs.wasNotified(c, key)) continue;
+            if (Notifier.payDue(c, it, left, Prefs.hideValue(c))) Prefs.markNotified(c, key);
+        }
+
+        // pesanan yang perkiraan tibanya sudah lewat: sekali per tanggal perkiraan
+        for (Item it : repo.arrivalsBefore(now + DAY)) {
+            int left = id.kurasi.app.util.PreOrder.daysLeft(it.arriveEta, now, tz);
+            if (left > 0) continue;
+            String key = "po_eta_" + it.id + "_" + day.format(new java.util.Date(it.arriveEta));
+            if (Prefs.wasNotified(c, key)) continue;
+            if (Notifier.arrival(c, it, left)) Prefs.markNotified(c, key);
+        }
+
+        // masa tunggu wishlist selesai: sekali per tanggal selesai
+        for (Item it : repo.waitOverBefore(now + DAY)) {
+            if (!id.kurasi.app.util.WishWait.done(it.waitUntil, now, tz)) continue;
+            String key = "wait_" + it.id + "_" + day.format(new java.util.Date(it.waitUntil));
+            if (Prefs.wasNotified(c, key)) continue;
+            if (Notifier.waitOver(c, it)) Prefs.markNotified(c, key);
+        }
+
+        // tantangan tidak belanja tercapai: sekali per pembelian terakhir dan target
+        int noBuyTarget = Prefs.noBuyTarget(c);
+        if (noBuyTarget > 0) {
+            List<Long> bought = repo.purchaseDates();
+            int[] streak = id.kurasi.app.util.NoBuy.streak(bought, now, tz);
+            if (streak[0] >= noBuyTarget) {
+                long last = 0;
+                for (Long at : bought) if (at <= now) last = Math.max(last, at);
+                String key = "nobuy_" + day.format(new java.util.Date(last)) + "_" + noBuyTarget;
+                if (!Prefs.wasNotified(c, key) && Notifier.noBuyReached(c, streak[0])) Prefs.markNotified(c, key);
+            }
         }
 
         // sinyal jual: sekali per barang per ambang

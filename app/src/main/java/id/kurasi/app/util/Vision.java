@@ -13,6 +13,10 @@ import com.google.android.gms.common.moduleinstall.ModuleInstallClient;
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest;
 import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate;
 import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.label.ImageLabel;
+import com.google.mlkit.vision.label.ImageLabeler;
+import com.google.mlkit.vision.label.ImageLabeling;
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions;
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation;
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenter;
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions;
@@ -167,6 +171,37 @@ public final class Vision {
                         done.fail("Gagal membaca nota");
                     }));
         }), closing(recognizer, done));
+    }
+
+    // ------------------------------------------------------------ label benda
+
+    /** Label paling tidak seyakin ini yang dipakai. */
+    private static final float MIN_CONFIDENCE = 0.55f;
+
+    /** Kenali benda di foto [path]. Hasilnya label bahasa Inggris, urut dari yang paling yakin. */
+    public static void labels(Context c, String path, Consumer<String> progress, Done<List<String>> done) {
+        Context app = c.getApplicationContext();
+        ImageLabeler labeler = ImageLabeling.getClient(new ImageLabelerOptions.Builder()
+                .setConfidenceThreshold(MIN_CONFIDENCE).build());
+        ready(app, labeler, progress, () -> WORK.execute(() -> {
+            Bitmap src = ImageStore.load(path, 640);
+            if (src == null) {
+                post(() -> done.fail("Foto tidak bisa dibuka"));
+                labeler.close();
+                return;
+            }
+            post(() -> labeler.process(InputImage.fromBitmap(src, 0))
+                    .addOnSuccessListener(found -> {
+                        labeler.close();
+                        List<String> out = new ArrayList<>();
+                        for (ImageLabel l : found) out.add(l.getText());
+                        done.ok(out);
+                    })
+                    .addOnFailureListener(e -> {
+                        labeler.close();
+                        done.fail("Gagal mengenali isi foto");
+                    }));
+        }), closing(labeler, done));
     }
 
     // ------------------------------------------------------------ model

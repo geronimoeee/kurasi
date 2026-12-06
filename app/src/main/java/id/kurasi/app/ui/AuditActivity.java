@@ -144,6 +144,8 @@ public class AuditActivity extends ScrollScreenActivity {
     private void buildProgress(AuditSession session) {
         List<Item> missing = new ArrayList<>(), found = new ArrayList<>(), away = new ArrayList<>();
         for (Item it : Repo.get(this).items(session.collectionId, Models.S_OWNED, null, Repo.SORT_NAME)) {
+            // pesanan yang belum datang memang belum ada di rak
+            if (it.onOrder) continue;
             if (it.loaned) away.add(it);
             else if (session.has(it.code)) found.add(it);
             else missing.add(it);

@@ -110,6 +110,15 @@ public final class Neo {
         return g;
     }
 
+    /** Kotak bertepi putus-putus warna redup, untuk sesuatu yang belum ada (kartu bayangan). */
+    public static Drawable dashed(Context c, int fill, float radiusDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill);
+        g.setCornerRadius(dp(c, radiusDp));
+        g.setStroke(dp(c, 2f), MUTED, dp(c, 6f), dp(c, 4f));
+        return g;
+    }
+
     /** Seperti flat(), tetapi outline selalu gelap. Untuk elemen di dalam wadah berwarna. */
     public static Drawable flatOnFill(Context c, int fill, float radiusDp) {
         GradientDrawable g = new GradientDrawable();

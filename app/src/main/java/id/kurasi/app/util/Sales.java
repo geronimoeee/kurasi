@@ -32,6 +32,11 @@ public final class Sales {
     }
 
     public static Summary summary(List<Item> items, int months, long now) {
+        return summary(items, null, months, now);
+    }
+
+    /** Seperti summary(items, months, now), tetapi untung rugi ikut dikurangi biaya perawatan tiap barang. */
+    public static Summary summary(List<Item> items, Map<Long, Long> costs, int months, long now) {
         Summary s = new Summary(months);
         Calendar c = Calendar.getInstance();
         c.setTimeInMillis(now);
@@ -46,11 +51,12 @@ public final class Sales {
             if (it.soldPrice <= 0) continue;
             s.priced++;
             s.proceeds += it.soldPrice;
-            s.profit += it.soldPrice - it.price;
+            long gain = Costs.profit(it.soldPrice, it.price, Costs.of(costs, it.id));
+            s.profit += gain;
             if (it.soldAt <= 0) continue;
             c.setTimeInMillis(it.soldAt);
             int index = months - 1 - (thisMonth - (c.get(Calendar.YEAR) * 12 + c.get(Calendar.MONTH)));
-            if (index >= 0 && index < months) s.monthly[index] += it.soldPrice - it.price;
+            if (index >= 0 && index < months) s.monthly[index] += gain;
         }
         Collections.sort(s.sold, (a, b) -> Long.compare(b.soldAt, a.soldAt));
         return s;

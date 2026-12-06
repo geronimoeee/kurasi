@@ -32,7 +32,7 @@
         <item name="android:background">@drawable/bg_btn_lime</item>
         <item name="android:fontFamily">@font/text_bold</item>
         <item name="android:textSize">14sp</item>
-        <item name="android:textColor">@color/onfill</item>
+        <item name="android:textColor">@color/ink</item>
         <item name="android:letterSpacing">0.04</item>
         <item name="android:gravity">center</item>
         <item name="android:minHeight">58dp</item>
@@ -46,6 +46,7 @@
     </style>
     <style name="Neo.Button.Pink">
         <item name="android:background">@drawable/bg_btn_pink</item>
+        <item name="android:textColor">@color/onfill</item>
     </style>
 
     <!-- Chip berbentuk pil, selected = lime -->

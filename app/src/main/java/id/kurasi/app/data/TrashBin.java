@@ -23,7 +23,8 @@ final class TrashBin {
     private static final String ITEM = "item";
     /** Tabel anak item yang ikut dibungkus. */
     private static final String[] CHILDREN = {"item_values", "value_history", "loans", "item_photos", "care_tasks",
-            "progress_photos", "care_log", "usage_log", "damage_notes", "item_links"};
+            "progress_photos", "care_log", "usage_log", "damage_notes", "item_links", "item_costs", "item_docs",
+            "item_offers", "price_log"};
 
     /** Mengembalikan id isi sampah yang baru, atau 0 kalau itemnya tidak ada. */
     static long put(SQLiteDatabase d, long itemId, long now) {
@@ -133,7 +134,7 @@ final class TrashBin {
                 add(out, item.optString("receipt_photo"));
                 add(out, item.optString("signature"));
                 add(out, item.optString("story_audio"));
-                for (String table : new String[]{"item_photos", "progress_photos"}) {
+                for (String table : new String[]{"item_photos", "progress_photos", "item_docs"}) {
                     JSONArray more = data.optJSONArray(table);
                     for (int i = 0; more != null && i < more.length(); i++) {
                         add(out, more.getJSONObject(i).optString("path"));
@@ -162,7 +163,7 @@ final class TrashBin {
         item.put("receipt_photo", Repo.remapPhoto(item.optString("receipt_photo"), photoMap));
         if (item.has("signature")) item.put("signature", Repo.remapPhoto(item.optString("signature"), photoMap));
         if (item.has("story_audio")) item.put("story_audio", Repo.remapPhoto(item.optString("story_audio"), photoMap));
-        for (String table : new String[]{"item_photos", "progress_photos"}) {
+        for (String table : new String[]{"item_photos", "progress_photos", "item_docs"}) {
             JSONArray more = data.optJSONArray(table);
             if (more == null) continue;
             JSONArray kept = new JSONArray();

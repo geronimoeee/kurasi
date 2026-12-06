@@ -22,6 +22,8 @@ import id.kurasi.app.util.Sales;
 public class SalesActivity extends ScrollScreenActivity {
     private static final int MONTHS = 6;
     private boolean hidden;
+    /** Biaya perawatan per barang, ikut mengurangi untung. */
+    private java.util.Map<Long, Long> costs = java.util.Collections.emptyMap();
 
     @Override
     protected String screenTitle() {
@@ -37,7 +39,8 @@ public class SalesActivity extends ScrollScreenActivity {
     protected void build() {
         hidden = Prefs.hideValue(this);
         long now = System.currentTimeMillis();
-        Sales.Summary s = Sales.summary(Repo.get(this).items(0, null, null), MONTHS, now);
+        costs = Repo.get(this).costTotals();
+        Sales.Summary s = Sales.summary(Repo.get(this).items(0, null, null), costs, MONTHS, now);
         if (s.sold.isEmpty()) {
             content.addView(text("Belum ada barang yang dijual. Ubah status sebuah item menjadi Terjual, atau pakai "
                     + "pilih banyak di Binder.", R.style.Neo_Body, 14, Neo.INK), wrapTop(18));
@@ -53,7 +56,7 @@ public class SalesActivity extends ScrollScreenActivity {
         String result = s.priced == 0 ? "Isi harga jual untuk melihat untung atau ruginya."
                 : hidden ? "Untung rugi disembunyikan."
                 : (s.profit >= 0 ? "Untung " : "Rugi ") + Fmt.rp(Math.abs(s.profit)) + " dari " + s.priced
-                + " barang berharga jual";
+                + " barang berharga jual" + (hasCosts(s) ? ", setelah biaya perawatan" : "");
         stage.addView(text(result, R.style.Neo_Body, 14,
                 hidden || s.priced == 0 ? Neo.STAGE_MUTED : s.profit >= 0 ? Neo.MINT : Neo.PINK));
         content.addView(stage, wrapTop(14));
@@ -63,6 +66,14 @@ public class SalesActivity extends ScrollScreenActivity {
 
         content.addView(Ui.label(this, "Barang terjual"));
         for (int i = 0; i < s.sold.size(); i++) content.addView(row(s.sold.get(i)), wrapTop(i == 0 ? 0 : 10));
+    }
+
+    /** Ada biaya perawatan pada barang yang dihitung untung ruginya. */
+    private boolean hasCosts(Sales.Summary s) {
+        for (id.kurasi.app.data.Models.Item it : s.sold) {
+            if (it.soldPrice > 0 && !it.traded() && costs.containsKey(it.id)) return true;
+        }
+        return false;
     }
 
     /** Batang ke atas untuk untung (hijau), batang merah muda untuk rugi. */
@@ -124,7 +135,8 @@ public class SalesActivity extends ScrollScreenActivity {
         il.setMarginEnd(dp(8));
         box.addView(info, il);
         if (it.soldPrice > 0 && !hidden) {
-            long diff = it.soldPrice - it.price;
+            long diff = id.kurasi.app.util.Costs.profit(it.soldPrice, it.price,
+                    id.kurasi.app.util.Costs.of(costs, it.id));
             TextView tag = text((diff >= 0 ? "+" : "-") + Fmt.jt(Math.abs(diff)), R.style.Neo_Mono, 11, Neo.ON_FILL);
             tag.setBackground(Neo.flat(this, diff >= 0 ? Neo.MINT : Neo.PINK, 99));
             tag.setPadding(dp(8), dp(1), dp(8), dp(1));

@@ -10,7 +10,8 @@ public final class ItemCopy {
 
     /**
      * Yang menggambarkan barangnya ikut disalin. Yang menempel pada satu pembelian (kode, riwayat nilai, toko, nota,
-     * garansi, harga jual, pinjaman) tidak ikut. Salinan barang terjual dianggap dimiliki, dan tanggal belinya [now].
+     * garansi, harga jual, pinjaman, pesanan, penerima warisan) tidak ikut. Salinan barang terjual dianggap dimiliki,
+     * dan tanggal belinya [now].
      */
     public static Item of(Item src, long now) {
         Item it = new Item();
@@ -28,6 +29,8 @@ public final class ItemCopy {
         it.location = src.location;
         it.barcode = src.barcode;
         it.tags = src.tags;
+        // daftar kelengkapan barang sejenis biasanya sama; centangnya diperiksa lagi di form
+        it.extras = src.extras;
         it.values = new HashMap<>(src.values);
         return it;
     }
