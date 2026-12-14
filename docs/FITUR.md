@@ -108,7 +108,9 @@
 
 ```
 app/src/main/java/id/kurasi/app/
-  data/    Models, Db (skema), Repo (semua query), Templates, SampleData, TrashBin, SharedCard, Merger
+  data/    Models, Db (skema), Repo (pintu semua query, isinya terbagi di
+           RepoBase, CollectionRepo, LoanRepo, ItemRepo, ValueRepo, TrashRepo, CareRepo, ItemDetailRepo,
+           WishlistRepo, StatsRepo, BackupRepo), Templates, SampleData, TrashBin, SharedCard, Merger
   ui/      Activity per layar, Dock, NeoSheet, LoanSheet, ReceiptSheet, TimelineSheet, Undo, Lock,
            SignatureSheet, SaleAdSheet, ReceiptFill, CareSheet, StorySheet, CardQrSheet, DamageSheet, LinkSheet,
            CsvImportSheet, OrdersActivity, HeirsActivity, MoveActivity, RestoreFlow, CostSheet,
